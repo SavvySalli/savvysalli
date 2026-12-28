@@ -47,7 +47,7 @@
           <p class="small" style="margin:0"><strong>Supports:</strong> ${esc(s.causes ? s.causes.name : 'A local cause')} (${s.give_pct}%)</p>
           <div class="row" style="align-items:center;justify-content:space-between;margin-top:auto;padding-top:8px">
             <span style="flex:0 0 auto;font-weight:800;font-size:15px">${count} item${count === 1 ? '' : 's'}</span>
-            <a class="btn" style="flex:0 0 auto" href="/sale/${encodeURIComponent(s.slug)}">Shop this sale</a>
+            <a class="btn" style="flex:0 0 auto" href="/sale/?s=${encodeURIComponent(s.slug)}">Shop this sale</a>
           </div>
         </div></article>`;
     }).join('');

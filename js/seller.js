@@ -80,7 +80,7 @@
         </div>
         <div class="row no-print" style="flex:0 1 auto;gap:10px;flex-wrap:wrap">
           <span class="btn" style="flex:0 0 auto;cursor:default;background:${sale.status === 'live' ? 'var(--sage)' : 'var(--terraDk)'};border-color:transparent">${{ live: 'Live · taking claims', draft: 'Draft · not public', paused: 'Paused', closed: 'Closed' }[sale.status]}</span>
-          <a class="btn ghost" style="flex:0 0 auto" href="/sale/${encodeURIComponent(sale.slug)}" target="_blank" rel="noopener">View sale page</a>
+          <a class="btn ghost" style="flex:0 0 auto" href="/sale/?s=${encodeURIComponent(sale.slug)}" target="_blank" rel="noopener">View sale page</a>
           <button type="button" class="btn ghost" id="newSale" style="flex:0 0 auto">+ New sale</button>
         </div>
       </div>
@@ -146,7 +146,7 @@
   }
 
   function claimsTab() {
-    if (!S.claims.length) return `<div class="note" style="text-align:center;padding:28px;border-style:dashed"><h2 style="font-size:24px;margin-bottom:6px">No claims yet</h2><p class="muted" style="margin:0">Share your sale link: <strong>${esc(location.origin)}/sale/${esc(S.sale.slug)}</strong></p></div>`;
+    if (!S.claims.length) return `<div class="note" style="text-align:center;padding:28px;border-style:dashed"><h2 style="font-size:24px;margin-bottom:6px">No claims yet</h2><p class="muted" style="margin:0">Share your sale link: <strong>${esc(location.origin)}/sale/?s=${esc(S.sale.slug)}</strong></p></div>`;
     return `
       <div class="row no-print" style="align-items:center;justify-content:space-between;margin-bottom:14px">
         <p class="muted" style="flex:1 1 300px;margin:0">Tick <strong>Paid</strong> when the Venmo arrives (look for the order number in the note), and <strong>Picked up</strong> on sale day.</p>

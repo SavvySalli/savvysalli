@@ -109,7 +109,7 @@ async function onClaim(id: string) {
     const cause = sale.causes?.name ?? "the cause";
     const venmo = sale.causes?.venmo as string | undefined;
     const give = Number(claim.total) * sale.give_pct / 100;
-    const saleUrl = `${SITE}/sale/${sale.slug}`;
+    const saleUrl = `${SITE}/sale/?s=${encodeURIComponent(sale.slug)}`;
 
     const payLine = venmo
       ? `Venmo <strong>${money(claim.total)}</strong> to <strong>${esc(venmo)}</strong> with the note <strong>“Savvy Salli ${esc(claim.order_code)}”</strong>.
@@ -180,7 +180,7 @@ async function onSaleLive(id: string) {
       html: layout(`Good news for ${esc(cause)}!`, `${hello(contact)}
         <p style="font-size:15px">A neighbor in ${esc(sale.town)} is decluttering with Savvy Salli and has chosen
           <strong>${esc(cause)}</strong> to receive <strong>${sale.give_pct}%</strong> of their yard sale.</p>
-        <p style="font-size:15px"><a href="${SITE}/sale/${sale.slug}" style="color:#7d9a7e"><strong>${esc(sale.title)}</strong></a><br>
+        <p style="font-size:15px"><a href="${SITE}/sale/?s=${encodeURIComponent(sale.slug)}" style="color:#7d9a7e"><strong>${esc(sale.title)}</strong></a><br>
           Shopping open until ${fmtDate(sale.shop_closes)} · Pickup ${fmtDate(sale.pickup_date)}, ${esc(sale.pickup_window)}</p>
         ${venmo ? `<p style="font-size:15px">Buyers will Venmo <strong>${esc(venmo)}</strong> directly, with notes that start
           “Savvy Salli SS-…”, so you can spot them.</p>` : ""}
