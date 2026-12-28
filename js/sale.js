@@ -5,7 +5,7 @@
   const bagBtn = document.getElementById('bagBtn');
   const slug = decodeURIComponent((location.pathname.match(/\/sale\/([^/?#]+)/) || [])[1] || new URLSearchParams(location.search).get('s') || '');
 
-  let sale = null, items = [], bag = [], cat = 'Everything', done = null, busy = false, err = '';
+  let sale = null, items = [], bag = [], cat = 'Everything', done = null, busy = false, err = '', pay = 'venmo';
 
   async function load() {
     const s = await sb.from('sales').select('id,slug,title,description,town,kind,shop_closes,pickup_date,pickup_window,give_pct,status,causes(name,venmo)').eq('slug', slug).maybeSingle();
@@ -57,7 +57,7 @@
         <p style="margin:0;font:700 44px/1 Fredoka,sans-serif">${money(raised)}</p>
         <p style="margin:0;font-size:15px">raised so far, of ${money(possible)} possible</p>
         <div class="bar" aria-hidden="true"><i style="width:${pct}%"></i></div>
-        ${venmo ? `<p style="margin:6px 0 0;font-size:15px">Buyers pay by Venmo to <strong>${esc(venmo)}</strong>.</p>` : ''}
+        <p style="margin:6px 0 0;font-size:15px">${venmo ? `Pay by Venmo to <strong>${esc(venmo)}</strong>, or with cash at pickup.` : 'Pay with cash at pickup.'}</p>
       </aside>
     </section>
 
@@ -89,12 +89,12 @@
         <div class="note" style="border:2px dashed var(--sage)">
           <h3 style="font-size:22px;margin-bottom:8px">You’re all set, ${esc(done.name)}! Order ${esc(done.code)}</h3>
           <ol style="margin:0 0 14px;padding-left:20px">
-            ${venmo ? `<li>Venmo <strong>${money(done.total)}</strong> to <strong>${esc(venmo)}</strong> with the note “Savvy Salli ${esc(done.code)}”.</li>` : `<li>Pay <strong>${money(done.total)}</strong> as the seller directs.</li>`}
+            ${done.pay === 'cash' || !venmo ? `<li>Bring <strong>${money(done.total)}</strong> in cash to pickup. Exact change is a big help!</li>` : `<li>Venmo <strong>${money(done.total)}</strong> to <strong>${esc(venmo)}</strong> with the note “Savvy Salli ${esc(done.code)}”.</li>`}
             <li>Watch your email: the seller will send the pickup address before ${fmtDate(sale.pickup_date)}.</li>
             <li>Pick up ${fmtDate(sale.pickup_date)}, ${esc(sale.pickup_window)}. Bring your order number.</li>
           </ol>
-          ${venmo ? `<a class="btn" href="https://venmo.com/u/${encodeURIComponent(venmo.replace(/^@/, ''))}" target="_blank" rel="noopener">Open Venmo</a>` : ''}
-          <p class="small muted" style="margin:12px 0 0">Questions? Email ${esc(SS_CONFIG.shopEmail)}.</p>
+          ${venmo && done.pay !== 'cash' ? `<a class="btn" href="https://venmo.com/u/${encodeURIComponent(venmo.replace(/^@/, ''))}" target="_blank" rel="noopener">Open Venmo</a>` : ''}
+          <p class="small muted" style="margin:12px 0 0">We emailed you a receipt with a link to cancel if you change your mind before paying. Questions? Email ${esc(SS_CONFIG.shopEmail)}.</p>
         </div>`
       : !bagItems.length ? `<p class="muted" style="margin:0">${open() ? 'Nothing yet. Tap <strong>Claim it</strong> on anything you like, and Salli will hold it for you.' : 'This sale isn’t taking claims right now.'}</p>`
       : `
@@ -108,8 +108,13 @@
             <div class="field"><label for="fn">First name</label><input id="fn" type="text" autocomplete="given-name" required></div>
             <div class="field"><label for="em">Email (for pickup details)</label><input id="em" type="email" autocomplete="email" required></div>
           </div>
+          <fieldset class="pay" style="border:0;padding:0;margin:0 0 14px">
+            <legend style="font-weight:800;margin-bottom:6px">How will you pay?</legend>
+            ${venmo ? `<label class="payopt"><input type="radio" name="pay" value="venmo" ${pay === 'venmo' ? 'checked' : ''}> Venmo to ${esc(venmo)} now</label>` : ''}
+            <label class="payopt"><input type="radio" name="pay" value="cash" ${pay === 'cash' || !venmo ? 'checked' : ''}> Cash at pickup</label>
+          </fieldset>
           <button class="btn terra big" type="submit" ${busy ? 'disabled' : ''}>${busy ? 'Claiming…' : 'Claim my items'}</button>
-          <p class="small muted" style="margin:10px 0 0">Your email is shared only with the seller, for pickup details.</p>
+          <p class="small muted" style="margin:10px 0 0">Your email is shared only with the seller, for pickup details. You can cancel a claim any time before you pay. <strong>All paid sales are final</strong>, since payments go straight to the cause.</p>
         </form>`}
     </div></section>`;
   }
@@ -125,9 +130,10 @@
     if (e.target.id !== 'claimForm') return;
     e.preventDefault();
     const name = document.getElementById('fn').value.trim(), email = document.getElementById('em').value.trim();
+    const picked = document.querySelector('input[name="pay"]:checked'); pay = picked ? picked.value : 'cash';
     busy = true; err = ''; render();
     document.getElementById('fn').value = name; document.getElementById('em').value = email;
-    const { data, error } = await sb.rpc('claim_items', { p_sale: sale.id, p_items: bag, p_name: name, p_email: email });
+    const { data, error } = await sb.rpc('claim_items', { p_sale: sale.id, p_items: bag, p_name: name, p_email: email, p_pay: pay });
     busy = false;
     if (error) {
       err = error.message || 'Something went wrong. Please try again.';
@@ -136,7 +142,7 @@
       return;
     }
     const row = Array.isArray(data) ? data[0] : data;
-    done = { name, code: row.out_order_code, total: row.out_total };
+    done = { name, code: row.out_order_code, total: row.out_total, pay };
     bag = [];
     await load(); render();
     document.getElementById('bag').scrollIntoView({ behavior: 'smooth' });

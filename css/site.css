@@ -75,3 +75,8 @@ footer.foot a{color:var(--mustard)}
 
 /* Add with Salli */
 .salli-box{background:var(--paper,#fffdf8);border:2px dashed var(--mustard,#d9a441);border-radius:18px;padding:16px}
+.payopt{display:flex;align-items:center;gap:10px;padding:10px 14px;margin:0 0 8px;border:2px solid var(--line);border-radius:14px;background:var(--cream);font-weight:700;cursor:pointer}
+.payopt input{width:20px;height:20px;accent-color:var(--sage)}
+.claim.cancelled{opacity:.6;border-style:dashed}
+.tag-pay{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--sky);color:var(--skyInk);margin-left:6px}
+.tag-pay.cash{background:var(--mustard);color:var(--mustardInk)}

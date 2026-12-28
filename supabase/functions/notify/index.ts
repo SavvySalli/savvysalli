@@ -3,6 +3,7 @@
 //   claim        → buyer receipt + seller alert (+ quiet copy to Savvy Salli)
 //   sale_live    → heads-up to the cause contact
 //   sale_closed  → after-sale summary to the cause contact and the seller
+//   cancel       → tells the seller (and buyer) that a claim was cancelled
 // Each email is sent at most once (tracked with *_notified_at columns).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -99,9 +100,10 @@ async function onClaim(id: string) {
   const { data: claim } = await db.from("claims")
     .update({ notified_at: new Date().toISOString() })
     .eq("id", id).is("notified_at", null)
-    .select("id,sale_id,order_code,buyer_first_name,buyer_email,total")
+    .select("id,sale_id,order_code,buyer_first_name,buyer_email,total,pay_method,cancel_token")
     .maybeSingle();
   if (!claim) return "already sent";
+  const cash = claim.pay_method === "cash";
   try {
     const sale = await loadSale(claim.sale_id);
     const { data: rows } = await db.from("claim_items").select("items(title,price)").eq("claim_id", id);
@@ -111,7 +113,9 @@ async function onClaim(id: string) {
     const give = Number(claim.total) * sale.give_pct / 100;
     const saleUrl = `${SITE}/sale/?s=${encodeURIComponent(sale.slug)}`;
 
-    const payLine = venmo
+    const payLine = cash
+      ? `Bring <strong>${money(claim.total)}</strong> in cash to pickup. Exact change is a big help! The seller passes ${sale.give_pct === 100 ? "it all" : `${sale.give_pct}%`} along to ${esc(cause)}.`
+      : venmo
       ? `Venmo <strong>${money(claim.total)}</strong> to <strong>${esc(venmo)}</strong> with the note <strong>“Savvy Salli ${esc(claim.order_code)}”</strong>.
          <br><a href="https://venmo.com/u/${encodeURIComponent(venmo.replace(/^@/, ""))}" style="color:#7d9a7e">Open Venmo</a>`
       : `Pay <strong>${money(claim.total)}</strong> as the seller directs.`;
@@ -130,7 +134,10 @@ async function onClaim(id: string) {
           <li style="margin-bottom:6px">${payLine}</li>
           <li style="margin-bottom:6px">Watch your email: the seller will send the pickup address before ${fmtDate(sale.pickup_date)}.</li>
           <li>Pick up on <strong>${fmtDate(sale.pickup_date)}, ${esc(sale.pickup_window)}</strong>. Bring your order number.</li>
-        </ol>`),
+        </ol>
+        <p style="font-size:14px;margin:16px 0 0;color:#5c5140">Changed your mind? <a href="${SITE}/cancel/?t=${claim.cancel_token}" style="color:#b5603f">Cancel this claim</a>
+          so someone else can enjoy it. You can cancel any time before you pay.</p>
+        <p style="font-size:13px;margin:8px 0 0;color:#8a8478">All paid sales are final, since payments go straight to the cause.</p>`),
     });
 
     const seller = await sellerEmail(sale.seller_id);
@@ -139,13 +146,14 @@ async function onClaim(id: string) {
         (<a href="mailto:${esc(claim.buyer_email)}" style="color:#7d9a7e">${esc(claim.buyer_email)}</a>)
         claimed from <strong>${esc(sale.title)}</strong>:</p>
       ${itemTable(items)}
-      <p style="font-size:16px;margin:12px 0"><strong>Total: ${money(claim.total)}</strong> · ${money(give)} to ${esc(cause)}</p>
-      <p style="font-size:15px;margin:0">When their Venmo comes through, tick <em>Paid</em> in your
+      <p style="font-size:16px;margin:12px 0"><strong>Total: ${money(claim.total)}</strong> · ${money(give)} to ${esc(cause)}
+        · <strong>${cash ? "Paying cash at pickup" : "Paying by Venmo"}</strong></p>
+      <p style="font-size:15px;margin:0">${cash ? "Collect the cash at pickup, then tick <em>Paid</em>" : "When their Venmo comes through, tick <em>Paid</em>"} in your
         <a href="${SITE}/seller" style="color:#7d9a7e">dashboard</a>. Remember to email them the pickup address before ${fmtDate(sale.pickup_date)}.</p>`);
     if (seller) {
       await send({
         to: seller, reply_to: claim.buyer_email,
-        subject: `New claim ${claim.order_code} · ${claim.buyer_first_name} · ${money(claim.total)}`,
+        subject: `New claim ${claim.order_code} · ${claim.buyer_first_name} · ${money(claim.total)}${cash ? " (cash)" : ""}`,
         html: sellerHtml,
         bcc: same(seller, SHOP) ? undefined : [SHOP],
       });
@@ -205,8 +213,9 @@ async function onSaleClosed(id: string) {
   if (!locked) return "already sent";
   try {
     const sale = await loadSale(id);
-    const { data: claims } = await db.from("claims").select("total,paid").eq("sale_id", id);
+    const { data: claims } = await db.from("claims").select("total,paid,pay_method").eq("sale_id", id).eq("status", "active");
     const all = claims ?? [];
+    const cashPaid = all.filter((c: any) => c.paid && c.pay_method === "cash").reduce((t: number, c: any) => t + Number(c.total), 0);
     const claimed = all.reduce((t: number, c: any) => t + Number(c.total), 0);
     const paid = all.filter((c: any) => c.paid).reduce((t: number, c: any) => t + Number(c.total), 0);
     const pct = sale.give_pct / 100;
@@ -219,6 +228,8 @@ async function onSaleClosed(id: string) {
         <tr><td style="padding:6px 0">Marked paid by the seller</td><td style="text-align:right">${money(paid)}</td></tr>
         <tr><td style="padding:6px 0"><strong>For ${esc(cause)} (${sale.give_pct}%)</strong></td>
             <td style="text-align:right"><strong>${money(paid * pct)}</strong></td></tr>
+        ${cashPaid > 0 ? `<tr><td style="padding:6px 0;color:#8a8478">…of which collected in cash by the seller, to pass along</td>
+            <td style="text-align:right;color:#8a8478">${money(cashPaid * pct)}</td></tr>` : ""}
       </table>
       <p style="font-size:15px">Thank you for being part of a savvier, greener community!</p>`;
     const contact = await causeContact(sale.cause_id);
@@ -237,6 +248,39 @@ async function onSaleClosed(id: string) {
   }
 }
 
+// ---------- claim cancelled ----------
+async function onCancel(id: string) {
+  const { data: c } = await db.from("claims")
+    .select("id,sale_id,order_code,buyer_first_name,buyer_email,total,status,cancelled_by,items_snapshot")
+    .eq("id", id).maybeSingle();
+  if (!c || c.status !== "cancelled") return "not cancelled";
+  const sale = await loadSale(c.sale_id);
+  const items = (c.items_snapshot ?? []) as { title: string; price: number }[];
+  const seller = await sellerEmail(sale.seller_id);
+  const byBuyer = c.cancelled_by === "buyer";
+  if (seller) {
+    await send({
+      to: seller, reply_to: c.buyer_email,
+      subject: `Cancelled: ${c.order_code} · ${c.buyer_first_name}`,
+      html: layout(`${esc(c.order_code)} was cancelled`, `
+        <p style="font-size:15px;margin:0 0 12px">${byBuyer ? `<strong>${esc(c.buyer_first_name)}</strong> cancelled their claim` : "You cancelled this claim"}
+          on <strong>${esc(sale.title)}</strong>. These items are back up for grabs:</p>
+        ${itemTable(items)}
+        <p style="font-size:15px;margin:12px 0 0"><a href="${SITE}/sale/?s=${encodeURIComponent(sale.slug)}" style="color:#7d9a7e">See your sale</a></p>`),
+    });
+  }
+  await send({
+    to: c.buyer_email,
+    subject: `Your claim ${c.order_code} is cancelled`,
+    html: layout(`Your claim is cancelled`, `
+      <p style="font-size:15px;margin:0 0 12px">Hi ${esc(c.buyer_first_name)}, order <strong>${esc(c.order_code)}</strong> from
+        ${esc(sale.title)} is cancelled${byBuyer ? "" : " by the seller"}, and nothing is owed.</p>
+      ${itemTable(items)}
+      <p style="font-size:15px;margin:12px 0 0">Still looking? <a href="${SITE}/sale/?s=${encodeURIComponent(sale.slug)}" style="color:#7d9a7e">Browse the sale</a>.</p>`),
+  });
+  return "sent";
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
   try {
@@ -245,6 +289,7 @@ Deno.serve(async (req) => {
     const result = type === "claim" ? await onClaim(id)
       : type === "sale_live" ? await onSaleLive(id)
       : type === "sale_closed" ? await onSaleClosed(id)
+      : type === "cancel" ? await onCancel(id)
       : "unknown type";
     console.log(type, id, result);
     return Response.json({ result });

@@ -53,7 +53,7 @@
     if (!S.sale) { S.items = []; S.claims = []; return; }
     const [i, c] = await Promise.all([
       sb.from('items').select('*').eq('sale_id', S.sale.id).order('sort').order('created_at'),
-      sb.from('claims').select('*, claim_items(item_id, items(title,size,price))').eq('sale_id', S.sale.id).order('created_at')
+      sb.from('claims').select('id,sale_id,order_code,buyer_first_name,buyer_email,total,paid,picked_up,created_at,pay_method,status,cancelled_at,cancelled_by,items_snapshot, claim_items(item_id, items(title,size,price))').eq('sale_id', S.sale.id).order('created_at')
     ]);
     S.items = i.data || []; S.claims = c.data || [];
   }
@@ -67,7 +67,9 @@
     const cause = S.causes.find(c => c.id === sale.cause_id);
     const gone = S.items.filter(i => i.status === 'claimed' || i.status === 'sold');
     const raised = gone.reduce((t, i) => t + Number(i.price), 0) * sale.give_pct / 100;
-    const paid = S.claims.filter(c => c.paid).reduce((t, c) => t + Number(c.total), 0) * sale.give_pct / 100;
+    const active = S.claims.filter(c => c.status !== 'cancelled');
+    const paid = active.filter(c => c.paid).reduce((t, c) => t + Number(c.total), 0) * sale.give_pct / 100;
+    const cashHeld = active.filter(c => c.paid && c.pay_method === 'cash').reduce((t, c) => t + Number(c.total), 0) * sale.give_pct / 100;
     const tab = (k, l) => `<button type="button" class="chip" data-tab="${k}" aria-pressed="${S.tab === k}" style="flex:0 0 auto">${l}</button>`;
 
     main.innerHTML = `
@@ -88,7 +90,7 @@
       <div class="stats no-print">
         <div><span class="small muted">Items listed</span><b>${S.items.filter(i => i.status !== 'hidden').length}</b></div>
         <div><span class="small muted">Claimed or sold</span><b>${gone.length}</b></div>
-        <div><span class="small muted">Orders</span><b>${S.claims.length}</b></div>
+        <div><span class="small muted">Orders</span><b>${active.length}</b>${cashHeld > 0 ? `<span class="small">${money(cashHeld)} cash to pass along to ${esc(cause ? cause.name : 'the cause')}</span>` : ''}</div>
         <div style="background:var(--sage);color:var(--paper);border-color:var(--sage)"><span class="small" style="color:var(--mustard)">Pledged to the cause</span><b>${money(raised)}</b><span class="small">${money(paid)} from paid orders</span></div>
       </div>
       <div class="tabs no-print" role="tablist">${tab('items', 'Items')}${tab('claims', 'Claims & pickup')}${tab('settings', 'Sale settings')}</div>
@@ -146,22 +148,29 @@
   }
 
   function claimsTab() {
+    const live = S.claims.filter(c => c.status !== 'cancelled'), gone = S.claims.filter(c => c.status === 'cancelled');
     if (!S.claims.length) return `<div class="note" style="text-align:center;padding:28px;border-style:dashed"><h2 style="font-size:24px;margin-bottom:6px">No claims yet</h2><p class="muted" style="margin:0">Share your sale link: <strong>${esc(location.origin)}/sale/?s=${esc(S.sale.slug)}</strong></p></div>`;
     return `
       <div class="row no-print" style="align-items:center;justify-content:space-between;margin-bottom:14px">
-        <p class="muted" style="flex:1 1 300px;margin:0">Tick <strong>Paid</strong> when the Venmo arrives (look for the order number in the note), and <strong>Picked up</strong> on sale day.</p>
+        <p class="muted" style="flex:1 1 300px;margin:0">Tick <strong>Paid</strong> when the Venmo arrives (look for the order number in the note) or when you collect cash, and <strong>Picked up</strong> on sale day. A no-show? <strong>Cancel</strong> puts their items back up for sale.</p>
         <button type="button" class="btn ghost" id="printBtn" style="flex:0 0 auto">Print pickup list</button>
       </div>
       <h2 class="print-only" style="display:none">${esc(S.sale.title)} · pickup ${fmtDate(S.sale.pickup_date)}</h2>
-      ${S.claims.map(c => `<div class="claim">
+      ${live.length ? '' : '<p class="muted">No open claims right now.</p>'}
+      ${live.map(c => `<div class="claim">
         <div class="row" style="align-items:center;justify-content:space-between">
-          <div style="flex:1 1 260px"><strong style="font-size:18px">${esc(c.buyer_first_name)}</strong> · ${esc(c.order_code)} · <strong>${money(c.total)}</strong><br>
+          <div style="flex:1 1 260px"><strong style="font-size:18px">${esc(c.buyer_first_name)}</strong> · ${esc(c.order_code)} · <strong>${money(c.total)}</strong><span class="tag-pay ${c.pay_method === 'cash' ? 'cash' : ''}">${c.pay_method === 'cash' ? 'Cash at pickup' : 'Venmo'}</span><br>
             <a class="small" href="mailto:${esc(c.buyer_email)}?subject=${encodeURIComponent('Your Savvy Salli pickup · ' + c.order_code)}">${esc(c.buyer_email)}</a></div>
           <label style="flex:0 0 auto;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" data-paid="${c.id}" ${c.paid ? 'checked' : ''} style="width:22px;height:22px"> Paid</label>
           <label style="flex:0 0 auto;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" data-pick="${c.id}" ${c.picked_up ? 'checked' : ''} style="width:22px;height:22px"> Picked up</label>
+          ${c.paid ? '' : `<button type="button" class="btn ghost no-print" data-cancel="${c.id}" style="flex:0 0 auto;color:var(--terraDk);border-color:var(--line2)">${S.armed === 'c' + c.id ? 'Tap again to cancel' : 'Cancel'}</button>`}
         </div>
         <ul style="margin:10px 0 0;padding-left:20px">${(c.claim_items || []).map(ci => `<li>${esc(ci.items ? ci.items.title : 'Item')} ${ci.items ? '· ' + esc(ci.items.size || '') + ' · ' + money(ci.items.price) : ''}</li>`).join('')}</ul>
-      </div>`).join('')}`;
+      </div>`).join('')}
+      ${gone.length ? `<details class="no-print" style="margin-top:18px"><summary class="muted" style="cursor:pointer">Cancelled claims (${gone.length})</summary>
+        ${gone.map(c => `<div class="claim cancelled"><strong>${esc(c.buyer_first_name)}</strong> · ${esc(c.order_code)} · ${money(c.total)}
+          <span class="small muted">· cancelled by ${c.cancelled_by === 'seller' ? 'you' : 'the buyer'}</span>
+          <ul style="margin:6px 0 0;padding-left:20px">${(c.items_snapshot || []).map(i => `<li>${esc(i.title)} · ${money(i.price)}</li>`).join('')}</ul></div>`).join('')}</details>` : ''}`;
   }
 
   function saleFormHTML(sale) {
@@ -359,6 +368,15 @@
     if (t.id === 'newSale') { S.editing = 'new'; say(''); return renderSaleForm(null); }
     if (t.id === 'cancelNew') { S.editing = false; return render(); }
     if (t.id === 'printBtn') { document.querySelectorAll('.print-only').forEach(x => x.style.display = 'block'); window.print(); return; }
+    const can = t.closest('[data-cancel]');
+    if (can) {
+      const id = can.dataset.cancel;
+      if (S.armed !== 'c' + id) { S.armed = 'c' + id; return render(); }
+      S.armed = null;
+      const { error } = await sb.rpc('seller_cancel_claim', { p_claim: id });
+      say(error ? '' : 'Claim cancelled. Those items are back up for sale, and the buyer got an email.', error ? error.message : '');
+      await loadSaleDetail(); return render();
+    }
     const del = t.closest('[data-del]');
     if (del) {
       const id = del.dataset.del;
