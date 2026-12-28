@@ -3,7 +3,7 @@
   const { esc, money, fmtDate, photoUrl } = SS;
   const main = document.getElementById('main');
   const acct = document.getElementById('acct');
-  const S = { user: null, sales: [], causes: [], sale: null, items: [], claims: [], tab: 'items', msg: '', err: '', armed: null, adding: false, editing: false };
+  const S = { user: null, sales: [], causes: [], sale: null, items: [], claims: [], tab: 'items', msg: '', err: '', armed: null, adding: false, editing: false, up: {} };
 
   const say = (msg, err) => { S.msg = msg || ''; S.err = err || ''; };
   const slugify = t => (t || 'sale').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + Math.random().toString(36).slice(2, 6);
@@ -78,7 +78,7 @@
           <h1 style="font-size:34px">${esc(sale.title)}</h1>
           <p class="muted" style="margin:4px 0 0">Shop through ${fmtDate(sale.shop_closes)} · Pickup ${fmtDate(sale.pickup_date)}, ${esc(sale.pickup_window)} · ${sale.give_pct}% to ${esc(cause ? cause.name : 'a cause')}</p>
         </div>
-        <div class="row no-print" style="flex:0 0 auto;gap:10px">
+        <div class="row no-print" style="flex:0 1 auto;gap:10px;flex-wrap:wrap">
           <span class="btn" style="flex:0 0 auto;cursor:default;background:${sale.status === 'live' ? 'var(--sage)' : 'var(--terraDk)'};border-color:transparent">${{ live: 'Live · taking claims', draft: 'Draft · not public', paused: 'Paused', closed: 'Closed' }[sale.status]}</span>
           <a class="btn ghost" style="flex:0 0 auto" href="/sale/${encodeURIComponent(sale.slug)}" target="_blank" rel="noopener">View sale page</a>
           <button type="button" class="btn ghost" id="newSale" style="flex:0 0 auto">+ New sale</button>
@@ -112,6 +112,21 @@
         <button type="button" class="btn terra" id="addBtn" style="flex:0 0 auto">${S.adding ? 'Close' : '+ Add an item'}</button>
       </div>
       ${S.adding ? `<form id="itemForm" class="note" style="margin-bottom:16px">
+        <div class="salli-box">
+          <div class="row" style="align-items:center;gap:12px;margin-bottom:10px">
+            <img src="/img/logo.jpg" alt="" width="52" height="52" style="flex:0 0 auto;border-radius:50%">
+            <div style="flex:1 1 240px"><p style="margin:0;font-weight:800;font-size:18px">Add with Salli</p>
+              <p class="small muted" style="margin:2px 0 0">Snap the item (and its tag, if it has one). Salli drafts the listing and a fair yard-sale price. You check it before it goes up.</p></div>
+          </div>
+          <div class="row" style="align-items:flex-end">
+            <div class="field"><label for="i-photo">Item photo</label><input id="i-photo" type="file" accept="image/*"></div>
+            <div class="field"><label for="i-tag">Tag photo (optional)</label><input id="i-tag" type="file" accept="image/*"></div>
+            <div class="field" style="flex:0 0 auto"><button type="button" class="btn terra" id="salliBtn">Ask Salli to draft it</button></div>
+          </div>
+          <div id="salliPrev" class="row" style="gap:10px"></div>
+          <p id="salliMsg" class="small" role="status" style="margin:6px 0 0"></p>
+        </div>
+        <p class="small muted" style="margin:14px 0 8px" id="salliNote">Or fill it in yourself:</p>
         <div class="row">
           <div class="field"><label for="i-title">Title</label><input id="i-title" type="text" required></div>
           <div class="field"><label for="i-brand">Brand</label><input id="i-brand" type="text"></div>
@@ -122,8 +137,9 @@
           <div class="field"><label for="i-cond">Condition</label><select id="i-cond"><option>New with tags</option><option selected>Like new</option><option>Excellent</option><option>Good</option><option>Well loved</option></select></div>
           <div class="field"><label for="i-price">Price ($)</label><input id="i-price" type="number" min="0" step="0.5" required></div>
         </div>
+        <p id="priceWhy" class="small muted" style="margin:-6px 0 10px"></p>
         <div class="field"><label for="i-desc">Description</label><textarea id="i-desc"></textarea></div>
-        <div class="field"><label for="i-photo">Photo</label><input id="i-photo" type="file" accept="image/*"></div>
+        <p id="salliCaution" class="error" role="alert" style="display:none"></p>
         <button class="btn" type="submit">Add to my sale</button>
       </form>` : ''}
       ${rows || '<p class="muted">No items yet. Add your first one!</p>'}`;
@@ -240,28 +256,106 @@
     await loadSales(); rerender();
   }
 
+  // ---------- photos: shrink and strip hidden data (like GPS location) before upload ----------
+  async function preparePhoto(file) {
+    let img;
+    try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (_) {
+      try { img = await createImageBitmap(file); }
+      catch (_) { throw new Error('That photo format can’t be opened here. Please use a JPG or PNG. (On iPhone: Settings → Camera → Formats → Most Compatible.)'); }
+    }
+    const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.round(img.width * k); c.height = Math.round(img.height * k);
+    const g = c.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, c.width, c.height); g.drawImage(img, 0, 0, c.width, c.height);
+    if (img.close) img.close();
+    const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.85));
+    if (!blob) throw new Error('Could not prepare that photo. Please try another.');
+    return blob;
+  }
+  // Upload the file in an input once; remember the path so "Ask Salli" and "Add" share it
+  async function uploadFrom(sel, kind) {
+    const input = main.querySelector(sel); const file = input && input.files[0];
+    if (!file) return null;
+    const key = file.name + '|' + file.size + '|' + file.lastModified;
+    if (S.up[kind] && S.up[kind].key === key) return S.up[kind].path;
+    const blob = await preparePhoto(file);
+    const path = `${S.user.id}/${S.sale.id}/${Date.now()}-${kind}.jpg`;
+    const up = await sb.storage.from('item-photos').upload(path, blob, { contentType: 'image/jpeg', upsert: false });
+    if (up.error) throw new Error('Photo upload failed: ' + up.error.message);
+    S.up[kind] = { key, path };
+    return path;
+  }
+  function salliSay(text, bad) {
+    const m = document.getElementById('salliMsg'); if (!m) return;
+    m.textContent = text || ''; m.style.color = bad ? 'var(--terraDk)' : '';
+  }
+  function showPreview() {
+    const box = document.getElementById('salliPrev'); if (!box) return;
+    box.innerHTML = '';
+    ['#i-photo', '#i-tag'].forEach(sel => {
+      const f = main.querySelector(sel); const file = f && f.files[0]; if (!file) return;
+      const im = document.createElement('img'); im.alt = ''; im.width = 88; im.height = 88;
+      im.style.cssText = 'flex:0 0 auto;object-fit:cover;border-radius:12px;border:1px solid var(--line2)';
+      im.src = URL.createObjectURL(file); box.appendChild(im);
+    });
+  }
+  async function askSalli() {
+    const btn = document.getElementById('salliBtn');
+    if (!main.querySelector('#i-photo').files[0]) return salliSay('Add an item photo first, then ask Salli.', true);
+    btn.disabled = true; btn.textContent = 'Salli is looking…'; salliSay('Getting your photos ready…');
+    try {
+      const photo_path = await uploadFrom('#i-photo', 'photo');
+      const tag_path = await uploadFrom('#i-tag', 'tag');
+      salliSay('Salli is looking at your photos…');
+      const { data, error } = await sb.functions.invoke('salli-draft', { body: { photo_path, tag_path } });
+      let body = data;
+      if (error) { try { body = await error.context.json(); } catch (_) { body = null; } }
+      if (!body || !body.draft) {
+        const msg = body && body.error === 'not_configured'
+          ? 'Salli’s drafting isn’t switched on yet. Your photo is ready, so just fill in the details below.'
+          : (body && body.message) || 'Salli couldn’t reach her notes just now. Please fill in the details below.';
+        return salliSay(msg, body && body.error !== 'not_configured');
+      }
+      fillDraft(body.draft);
+    } catch (err) { salliSay(err.message, true); }
+    finally { btn.disabled = false; btn.textContent = 'Ask Salli again'; }
+  }
+  function fillDraft(d) {
+    const set = (id, v) => { const el = main.querySelector(id); if (el && v !== undefined && v !== null && v !== '') el.value = v; };
+    set('#i-title', d.title); set('#i-brand', d.brand); set('#i-size', d.size); set('#i-cat', d.category);
+    set('#i-cond', d.condition); set('#i-price', d.price); set('#i-desc', d.description);
+    const why = document.getElementById('priceWhy'); if (why) why.textContent = d.price_reason ? 'Salli’s pricing tip: ' + d.price_reason : '';
+    const c = document.getElementById('salliCaution');
+    if (c) { c.textContent = d.caution ? 'Salli says: ' + d.caution : ''; c.style.display = d.caution ? '' : 'none'; }
+    const n = document.getElementById('salliNote'); if (n) n.innerHTML = '<strong>Drafted by Salli, checked by you.</strong> Fix anything that’s off, then add it.';
+    salliSay('Done! Look it over below.');
+    const t = main.querySelector('#i-title'); if (t) t.focus();
+  }
+
   async function addItem(f) {
     const v = id => f.querySelector(id).value.trim();
     const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Saving…';
-    let photo_path = null;
-    const file = f.querySelector('#i-photo').files[0];
-    if (file) {
-      const path = `${S.user.id}/${S.sale.id}/${Date.now()}-${file.name.replace(/[^\w.]+/g, '_')}`;
-      const up = await sb.storage.from('item-photos').upload(path, file, { contentType: file.type, upsert: false });
-      if (up.error) { say('', 'Photo upload failed: ' + up.error.message); return render(); }
-      photo_path = path;
+    let photo_path = null, tag_path = null;
+    try {
+      photo_path = await uploadFrom('#i-photo', 'photo');
+      tag_path = await uploadFrom('#i-tag', 'tag');
+    } catch (err) {
+      btn.disabled = false; btn.textContent = 'Add to my sale';
+      return salliSay(err.message, true);
     }
     const { error } = await sb.from('items').insert({ sale_id: S.sale.id, title: v('#i-title'), brand: v('#i-brand') || null, size: v('#i-size') || null,
       category: v('#i-cat') || null, condition: f.querySelector('#i-cond').value, price: Number(f.querySelector('#i-price').value), description: v('#i-desc') || null,
-      photo_path, sort: S.items.length + 1 });
-    if (error) say('', error.message); else { say('Item added.'); S.adding = false; }
+      photo_path, tag_path, sort: S.items.length + 1 });
+    if (error) say('', error.message); else { say('Item added.'); S.adding = false; S.up = {}; }
     await loadSaleDetail(); render();
   }
 
   main.addEventListener('click', async e => {
     const t = e.target;
     const tab = t.closest('[data-tab]'); if (tab) { S.tab = tab.dataset.tab; say(''); return render(); }
-    if (t.id === 'addBtn') { S.adding = !S.adding; say(''); return render(); }
+    if (t.id === 'addBtn') { S.adding = !S.adding; S.up = {}; say(''); return render(); }
+    if (t.id === 'salliBtn') return askSalli();
     if (t.id === 'newSale') { S.editing = 'new'; say(''); return renderSaleForm(null); }
     if (t.id === 'cancelNew') { S.editing = false; return render(); }
     if (t.id === 'printBtn') { document.querySelectorAll('.print-only').forEach(x => x.style.display = 'block'); window.print(); return; }
@@ -279,6 +373,7 @@
 
   main.addEventListener('change', async e => {
     const t = e.target;
+    if (t.id === 'i-photo' || t.id === 'i-tag') { showPreview(); salliSay(''); return; }
     if (t.id === 'pick') { S.sale = S.sales.find(s => s.id === t.value); S.tab = 'items'; await loadSaleDetail(); return render(); }
     if (t.dataset.price) {
       const n = Number(String(t.value).replace(/[^\d.]/g, ''));
