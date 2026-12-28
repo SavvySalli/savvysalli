@@ -1,0 +1,308 @@
+// Seller tools: sign in by email link, create and manage sales, items and claims
+(function () {
+  const { esc, money, fmtDate, photoUrl } = SS;
+  const main = document.getElementById('main');
+  const acct = document.getElementById('acct');
+  const S = { user: null, sales: [], causes: [], sale: null, items: [], claims: [], tab: 'items', msg: '', err: '', armed: null, adding: false, editing: false };
+
+  const say = (msg, err) => { S.msg = msg || ''; S.err = err || ''; };
+  const slugify = t => (t || 'sale').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + Math.random().toString(36).slice(2, 6);
+  const banner = () => (S.err ? `<p class="error" role="alert">${esc(S.err)}</p>` : '') + (S.msg ? `<p class="ok" role="status">${esc(S.msg)}</p>` : '');
+
+  // ---------- sign in ----------
+  function renderLogin(sent) {
+    acct.innerHTML = '<a href="/">← Yard sales</a>';
+    main.innerHTML = `<div style="max-width:460px;margin:20px auto">
+      <div class="note" style="padding:32px;border-radius:24px">
+        <h1 style="font-size:32px;margin-bottom:6px">Log in to your sales</h1>
+        <p class="muted" style="margin:0 0 20px">No password needed. Salli emails you a sign-in link.</p>
+        ${banner()}
+        ${sent ? `<p class="ok">Check your email for a sign-in link from Savvy Salli. Open it on this device.</p>` : `
+        <form id="loginForm">
+          <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email" required></div>
+          <button class="btn big" style="width:100%" type="submit">Email me a sign-in link</button>
+        </form>`}
+        <p class="small muted" style="margin:18px 0 0">New here? Use the same form to create your account.</p>
+      </div></div>`;
+  }
+
+  main.addEventListener('submit', async e => {
+    e.preventDefault();
+    const f = e.target;
+    if (f.id === 'loginForm') {
+      const email = f.querySelector('#em').value.trim();
+      const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/seller' } });
+      if (error) { say('', error.message); renderLogin(false); } else { say(''); renderLogin(true); }
+    }
+    if (f.id === 'saleForm') await saveSale(f);
+    if (f.id === 'itemForm') await addItem(f);
+    if (f.id === 'causeForm') await addCause(f);
+  });
+
+  // ---------- data ----------
+  async function loadSales() {
+    const [s, c] = await Promise.all([
+      sb.from('sales').select('*').eq('seller_id', S.user.id).order('pickup_date', { ascending: false }),
+      sb.from('causes').select('id,name,venmo').order('name')
+    ]);
+    S.sales = s.data || []; S.causes = c.data || [];
+    if (S.sale) S.sale = S.sales.find(x => x.id === S.sale.id) || null;
+    if (!S.sale && S.sales.length) S.sale = S.sales[0];
+  }
+  async function loadSaleDetail() {
+    if (!S.sale) { S.items = []; S.claims = []; return; }
+    const [i, c] = await Promise.all([
+      sb.from('items').select('*').eq('sale_id', S.sale.id).order('sort').order('created_at'),
+      sb.from('claims').select('*, claim_items(item_id, items(title,size,price))').eq('sale_id', S.sale.id).order('created_at')
+    ]);
+    S.items = i.data || []; S.claims = c.data || [];
+  }
+  async function refresh() { await loadSales(); await loadSaleDetail(); render(); }
+
+  // ---------- dashboard ----------
+  function render() {
+    acct.innerHTML = `<span class="muted">${esc(S.user.email)}</span><button type="button" class="btn ghost" id="logout">Log out</button>`;
+    if (!S.sale || S.editing === 'new') { renderSaleForm(null); return; }
+    const sale = S.sale;
+    const cause = S.causes.find(c => c.id === sale.cause_id);
+    const gone = S.items.filter(i => i.status === 'claimed' || i.status === 'sold');
+    const raised = gone.reduce((t, i) => t + Number(i.price), 0) * sale.give_pct / 100;
+    const paid = S.claims.filter(c => c.paid).reduce((t, c) => t + Number(c.total), 0) * sale.give_pct / 100;
+    const tab = (k, l) => `<button type="button" class="chip" data-tab="${k}" aria-pressed="${S.tab === k}" style="flex:0 0 auto">${l}</button>`;
+
+    main.innerHTML = `
+      ${S.sales.length > 1 ? `<div class="field no-print" style="max-width:420px"><label for="pick">Your sales</label><select id="pick">${S.sales.map(s => `<option value="${s.id}" ${s.id === sale.id ? 'selected' : ''}>${esc(s.title)} · ${fmtDate(s.pickup_date)}</option>`).join('')}</select></div>` : ''}
+      <div class="row" style="align-items:flex-end;justify-content:space-between;margin-bottom:18px">
+        <div style="flex:1 1 420px">
+          <p class="cat" style="margin:0 0 4px">My sale · ${sale.kind === 'virtual' ? 'Virtual' : 'Driveway'} · ${esc(sale.town)}</p>
+          <h1 style="font-size:34px">${esc(sale.title)}</h1>
+          <p class="muted" style="margin:4px 0 0">Shop through ${fmtDate(sale.shop_closes)} · Pickup ${fmtDate(sale.pickup_date)}, ${esc(sale.pickup_window)} · ${sale.give_pct}% to ${esc(cause ? cause.name : 'a cause')}</p>
+        </div>
+        <div class="row no-print" style="flex:0 0 auto;gap:10px">
+          <span class="btn" style="flex:0 0 auto;cursor:default;background:${sale.status === 'live' ? 'var(--sage)' : 'var(--terraDk)'};border-color:transparent">${{ live: 'Live · taking claims', draft: 'Draft · not public', paused: 'Paused', closed: 'Closed' }[sale.status]}</span>
+          <a class="btn ghost" style="flex:0 0 auto" href="/sale/${encodeURIComponent(sale.slug)}" target="_blank" rel="noopener">View sale page</a>
+          <button type="button" class="btn ghost" id="newSale" style="flex:0 0 auto">+ New sale</button>
+        </div>
+      </div>
+      ${banner()}
+      <div class="stats no-print">
+        <div><span class="small muted">Items listed</span><b>${S.items.filter(i => i.status !== 'hidden').length}</b></div>
+        <div><span class="small muted">Claimed or sold</span><b>${gone.length}</b></div>
+        <div><span class="small muted">Orders</span><b>${S.claims.length}</b></div>
+        <div style="background:var(--sage);color:var(--paper);border-color:var(--sage)"><span class="small" style="color:var(--mustard)">Pledged to the cause</span><b>${money(raised)}</b><span class="small">${money(paid)} from paid orders</span></div>
+      </div>
+      <div class="tabs no-print" role="tablist">${tab('items', 'Items')}${tab('claims', 'Claims & pickup')}${tab('settings', 'Sale settings')}</div>
+      <div id="tabBody">${S.tab === 'items' ? itemsTab() : S.tab === 'claims' ? claimsTab() : saleFormHTML(sale)}</div>`;
+    if (S.tab === 'settings') wireGive();
+  }
+
+  function itemsTab() {
+    const rows = S.items.map(i => `
+      <div class="irow" style="${i.status === 'hidden' ? 'opacity:.6' : ''}">
+        ${i.photo_path ? `<img src="${esc(photoUrl(i.photo_path))}" alt="">` : '<span class="noimg"></span>'}
+        <div class="t"><strong>${esc(i.title)}</strong><br><span class="small muted">${esc([i.brand, i.size, i.condition].filter(Boolean).join(' · '))}</span></div>
+        <label style="display:flex;align-items:center;gap:6px;margin:0">Price $<input type="text" inputmode="decimal" value="${esc(i.price)}" data-price="${i.id}" aria-label="Price for ${esc(i.title)}"></label>
+        <label style="display:flex;align-items:center;gap:6px;margin:0">Status
+          <select data-status="${i.id}" aria-label="Status for ${esc(i.title)}">${['available', 'claimed', 'sold', 'hidden'].map(s => `<option value="${s}" ${i.status === s ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}</select></label>
+        <button type="button" class="btn ghost" data-del="${i.id}" style="color:var(--terraDk);border-color:var(--line2)">${S.armed === i.id ? 'Tap again to remove' : 'Remove'}</button>
+      </div>`).join('');
+    return `
+      <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:14px">
+        <p class="muted" style="flex:1 1 300px;margin:0">Change a price (it saves when you leave the box), mark something sold, or hide it.</p>
+        <button type="button" class="btn terra" id="addBtn" style="flex:0 0 auto">${S.adding ? 'Close' : '+ Add an item'}</button>
+      </div>
+      ${S.adding ? `<form id="itemForm" class="note" style="margin-bottom:16px">
+        <div class="row">
+          <div class="field"><label for="i-title">Title</label><input id="i-title" type="text" required></div>
+          <div class="field"><label for="i-brand">Brand</label><input id="i-brand" type="text"></div>
+        </div>
+        <div class="row">
+          <div class="field"><label for="i-size">Size</label><input id="i-size" type="text" placeholder="e.g. Men’s M"></div>
+          <div class="field"><label for="i-cat">Category</label><input id="i-cat" type="text" placeholder="Shirts, Toys…"></div>
+          <div class="field"><label for="i-cond">Condition</label><select id="i-cond"><option>New with tags</option><option selected>Like new</option><option>Excellent</option><option>Good</option><option>Well loved</option></select></div>
+          <div class="field"><label for="i-price">Price ($)</label><input id="i-price" type="number" min="0" step="0.5" required></div>
+        </div>
+        <div class="field"><label for="i-desc">Description</label><textarea id="i-desc"></textarea></div>
+        <div class="field"><label for="i-photo">Photo</label><input id="i-photo" type="file" accept="image/*"></div>
+        <button class="btn" type="submit">Add to my sale</button>
+      </form>` : ''}
+      ${rows || '<p class="muted">No items yet. Add your first one!</p>'}`;
+  }
+
+  function claimsTab() {
+    if (!S.claims.length) return `<div class="note" style="text-align:center;padding:28px;border-style:dashed"><h2 style="font-size:24px;margin-bottom:6px">No claims yet</h2><p class="muted" style="margin:0">Share your sale link: <strong>${esc(location.origin)}/sale/${esc(S.sale.slug)}</strong></p></div>`;
+    return `
+      <div class="row no-print" style="align-items:center;justify-content:space-between;margin-bottom:14px">
+        <p class="muted" style="flex:1 1 300px;margin:0">Tick <strong>Paid</strong> when the Venmo arrives (look for the order number in the note), and <strong>Picked up</strong> on sale day.</p>
+        <button type="button" class="btn ghost" id="printBtn" style="flex:0 0 auto">Print pickup list</button>
+      </div>
+      <h2 class="print-only" style="display:none">${esc(S.sale.title)} · pickup ${fmtDate(S.sale.pickup_date)}</h2>
+      ${S.claims.map(c => `<div class="claim">
+        <div class="row" style="align-items:center;justify-content:space-between">
+          <div style="flex:1 1 260px"><strong style="font-size:18px">${esc(c.buyer_first_name)}</strong> · ${esc(c.order_code)} · <strong>${money(c.total)}</strong><br>
+            <a class="small" href="mailto:${esc(c.buyer_email)}?subject=${encodeURIComponent('Your Savvy Salli pickup · ' + c.order_code)}">${esc(c.buyer_email)}</a></div>
+          <label style="flex:0 0 auto;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" data-paid="${c.id}" ${c.paid ? 'checked' : ''} style="width:22px;height:22px"> Paid</label>
+          <label style="flex:0 0 auto;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" data-pick="${c.id}" ${c.picked_up ? 'checked' : ''} style="width:22px;height:22px"> Picked up</label>
+        </div>
+        <ul style="margin:10px 0 0;padding-left:20px">${(c.claim_items || []).map(ci => `<li>${esc(ci.items ? ci.items.title : 'Item')} ${ci.items ? '· ' + esc(ci.items.size || '') + ' · ' + money(ci.items.price) : ''}</li>`).join('')}</ul>
+      </div>`).join('')}`;
+  }
+
+  function saleFormHTML(sale) {
+    const s = sale || { title: '', description: '', town: 'Melrose', zip: '02176', kind: 'virtual', shop_closes: '', pickup_date: '', pickup_window: '10am–1pm', cause_id: (S.causes[0] || {}).id, give_pct: 100, status: 'draft' };
+    return `<form id="saleForm" class="note" style="max-width:720px;padding:24px">
+      ${sale ? '' : '<h1 style="font-size:30px;margin-bottom:12px">Start a yard sale</h1>'}
+      <div class="field"><label for="s-title">Sale name</label><input id="s-title" type="text" value="${esc(s.title)}" required placeholder="e.g. Spring closet clean-out"></div>
+      <div class="field"><label for="s-desc">Short description</label><textarea id="s-desc">${esc(s.description || '')}</textarea></div>
+      <div class="row">
+        <div class="field"><label for="s-town">Town</label><input id="s-town" type="text" value="${esc(s.town)}" required></div>
+        <div class="field"><label for="s-zip">Zip</label><input id="s-zip" type="text" inputmode="numeric" maxlength="5" value="${esc(s.zip)}" required></div>
+        <div class="field"><label for="s-kind">Type</label><select id="s-kind"><option value="virtual" ${s.kind === 'virtual' ? 'selected' : ''}>Virtual · pickup window</option><option value="driveway" ${s.kind === 'driveway' ? 'selected' : ''}>Driveway sale</option></select></div>
+      </div>
+      <div class="row">
+        <div class="field"><label for="s-close">Last day to claim</label><input id="s-close" type="date" value="${esc(s.shop_closes)}" required></div>
+        <div class="field"><label for="s-pick">Pickup day</label><input id="s-pick" type="date" value="${esc(s.pickup_date)}" required></div>
+        <div class="field"><label for="s-win">Pickup window</label><input id="s-win" type="text" value="${esc(s.pickup_window)}" required></div>
+      </div>
+      <p class="small muted" style="margin:0 0 14px">Your pickup address is never shown on the site. Email it to buyers from the Claims tab before pickup day.</p>
+      <div class="row" style="align-items:flex-end">
+        <div class="field"><label for="s-cause">Cause</label><select id="s-cause">${S.causes.map(c => `<option value="${c.id}" ${c.id === s.cause_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="s-cname">Cause contact name (optional)</label><input id="s-cname" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Jen Smith"></div>
+        <div class="field"><label for="s-cemail">Cause contact email (optional)</label><input id="s-cemail" type="email" autocomplete="off" placeholder="name@their-org.org">
+          <p class="small muted" style="margin:2px 0 0" id="cemailHint">Private. They get one email when the sale goes live and a summary after.</p></div>
+        <div class="field"><label for="s-status">Status</label><select id="s-status">${[['draft', 'Draft · not public'], ['live', 'Live · taking claims'], ['paused', 'Paused'], ['closed', 'Closed']].map(([v, l]) => `<option value="${v}" ${s.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+      </div>
+      <div class="field"><label for="s-give">Your giving: <span id="giveOut">${s.give_pct}</span>% to the cause</label>
+        <input id="s-give" type="range" min="20" max="100" step="5" value="${s.give_pct}" style="width:100%;accent-color:var(--sage)">
+        <p class="small muted" style="margin:2px 0 0">Keep some, give some, or give it all. The minimum is 20%.</p></div>
+      <div class="row" style="gap:10px"><button class="btn" type="submit" style="flex:0 0 auto">${sale ? 'Save changes' : 'Create my sale'}</button>
+      ${!sale && S.sales.length ? '<button type="button" class="btn ghost" id="cancelNew" style="flex:0 0 auto">Cancel</button>' : ''}</div>
+    </form>
+    <form id="causeForm" class="note" style="max-width:720px;margin-top:16px">
+      <p style="margin:0 0 10px;font-weight:800">Cause not listed? Add it.</p>
+      <div class="row" style="align-items:flex-end">
+        <div class="field"><label for="c-name">Cause name</label><input id="c-name" type="text" required></div>
+        <div class="field"><label for="c-venmo">Their Venmo (optional)</label><input id="c-venmo" type="text" placeholder="@their-handle"></div>
+        <div class="field"><label for="c-cname">Contact name (optional)</label><input id="c-cname" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Jen Smith"></div>
+        <div class="field"><label for="c-email">Contact email (optional, private)</label><input id="c-email" type="email" autocomplete="off" placeholder="name@their-org.org"></div>
+        <div class="field" style="flex:0 0 auto"><button class="btn ghost" type="submit">Add cause</button></div>
+      </div>
+    </form>`;
+  }
+  function renderSaleForm(sale) { main.innerHTML = banner() + saleFormHTML(sale); wireGive(); }
+  function wireGive() {
+    const g = document.getElementById('s-give'); if (g) g.addEventListener('input', () => { document.getElementById('giveOut').textContent = g.value; });
+    const c = document.getElementById('s-cause'); if (c) { c.addEventListener('change', showContactHint); showContactHint(); }
+  }
+  async function showContactHint() {
+    const c = document.getElementById('s-cause'), h = document.getElementById('cemailHint');
+    if (!c || !h || !c.value) return;
+    const { data } = await sb.rpc('cause_contact_hint', { p_cause: c.value });
+    if (document.getElementById('s-cause') !== c) return;
+    h.textContent = data
+      ? 'On file: ' + data + '. Leave blank to keep it. Private, never shown on the site.'
+      : 'None on file. Private. They get one email when the sale goes live and a summary after.';
+  }
+
+  // ---------- actions ----------
+  async function saveSale(f) {
+    const v = id => f.querySelector(id).value;
+    const row = { title: v('#s-title').trim(), description: v('#s-desc').trim(), town: v('#s-town').trim(), zip: v('#s-zip').trim(), kind: v('#s-kind'),
+      shop_closes: v('#s-close'), pickup_date: v('#s-pick'), pickup_window: v('#s-win').trim(),
+      cause_id: v('#s-cause') || null, give_pct: Number(v('#s-give')), status: v('#s-status') };
+    if (!/^\d{5}$/.test(row.zip)) { say('', 'Please enter a 5-digit zip code.'); return rerender(); }
+    if (row.shop_closes > row.pickup_date) { say('', 'The last day to claim should be on or before pickup day.'); return rerender(); }
+    const cemail = v('#s-cemail').trim(), cname = v('#s-cname').trim();
+    if ((cemail || cname) && row.cause_id) {
+      const ce = await sb.rpc('set_cause_contact', { p_cause: row.cause_id, p_email: cemail || null, p_name: cname || null });
+      if (ce.error) { say('', ce.error.message); return rerender(); }
+    }
+    let res;
+    if (S.sale && S.editing !== 'new') res = await sb.from('sales').update(row).eq('id', S.sale.id).select().single();
+    else res = await sb.from('sales').insert({ ...row, slug: slugify(row.title), seller_id: S.user.id }).select().single();
+    if (res.error) { say('', res.error.message); return rerender(); }
+    S.sale = res.data; S.editing = false; S.tab = 'items';
+    say(row.status === 'live' ? 'Saved. Your sale is live!' : 'Saved. Set the status to Live when you’re ready to share it.');
+    await refresh();
+  }
+  function rerender() { if (!S.sale || S.editing === 'new') renderSaleForm(null); else render(); }
+
+  async function addCause(f) {
+    const name = f.querySelector('#c-name').value.trim(), venmo = f.querySelector('#c-venmo').value.trim();
+    const email = f.querySelector('#c-email').value.trim(), cname = f.querySelector('#c-cname').value.trim();
+    const { data, error } = await sb.from('causes').insert({ name, venmo: venmo || null, created_by: S.user.id }).select('id').single();
+    if (error) say('', error.message);
+    else {
+      let note = '';
+      if (email) { const ce = await sb.rpc('set_cause_contact', { p_cause: data.id, p_email: email, p_name: cname || null }); note = ce.error ? ' (Email not saved: ' + ce.error.message + ')' : ' Contact email saved.'; }
+      say('Added ' + name + '.' + note + ' Pick it in the Cause list.');
+    }
+    await loadSales(); rerender();
+  }
+
+  async function addItem(f) {
+    const v = id => f.querySelector(id).value.trim();
+    const btn = f.querySelector('button[type=submit]'); btn.disabled = true; btn.textContent = 'Saving…';
+    let photo_path = null;
+    const file = f.querySelector('#i-photo').files[0];
+    if (file) {
+      const path = `${S.user.id}/${S.sale.id}/${Date.now()}-${file.name.replace(/[^\w.]+/g, '_')}`;
+      const up = await sb.storage.from('item-photos').upload(path, file, { contentType: file.type, upsert: false });
+      if (up.error) { say('', 'Photo upload failed: ' + up.error.message); return render(); }
+      photo_path = path;
+    }
+    const { error } = await sb.from('items').insert({ sale_id: S.sale.id, title: v('#i-title'), brand: v('#i-brand') || null, size: v('#i-size') || null,
+      category: v('#i-cat') || null, condition: f.querySelector('#i-cond').value, price: Number(f.querySelector('#i-price').value), description: v('#i-desc') || null,
+      photo_path, sort: S.items.length + 1 });
+    if (error) say('', error.message); else { say('Item added.'); S.adding = false; }
+    await loadSaleDetail(); render();
+  }
+
+  main.addEventListener('click', async e => {
+    const t = e.target;
+    const tab = t.closest('[data-tab]'); if (tab) { S.tab = tab.dataset.tab; say(''); return render(); }
+    if (t.id === 'addBtn') { S.adding = !S.adding; say(''); return render(); }
+    if (t.id === 'newSale') { S.editing = 'new'; say(''); return renderSaleForm(null); }
+    if (t.id === 'cancelNew') { S.editing = false; return render(); }
+    if (t.id === 'printBtn') { document.querySelectorAll('.print-only').forEach(x => x.style.display = 'block'); window.print(); return; }
+    const del = t.closest('[data-del]');
+    if (del) {
+      const id = del.dataset.del;
+      if (S.armed !== id) { S.armed = id; return render(); }
+      S.armed = null;
+      const { error } = await sb.from('items').delete().eq('id', id);
+      if (error) say('', error.message.includes('foreign') ? 'This item has a claim, so it can’t be removed. Mark it Hidden instead.' : error.message); else say('Item removed.');
+      await loadSaleDetail(); return render();
+    }
+  });
+  acct.addEventListener('click', async e => { if (e.target.id === 'logout') { await sb.auth.signOut(); } });
+
+  main.addEventListener('change', async e => {
+    const t = e.target;
+    if (t.id === 'pick') { S.sale = S.sales.find(s => s.id === t.value); S.tab = 'items'; await loadSaleDetail(); return render(); }
+    if (t.dataset.price) {
+      const n = Number(String(t.value).replace(/[^\d.]/g, ''));
+      if (!(n >= 0)) { say('', 'Please enter a price like 8 or 7.50.'); return render(); }
+      const { error } = await sb.from('items').update({ price: n }).eq('id', t.dataset.price);
+      say(error ? '' : 'Price saved.', error ? error.message : ''); await loadSaleDetail(); return render();
+    }
+    if (t.dataset.status) {
+      const { error } = await sb.from('items').update({ status: t.value }).eq('id', t.dataset.status);
+      say(error ? '' : 'Status saved.', error ? error.message : ''); await loadSaleDetail(); return render();
+    }
+    if (t.dataset.paid || t.dataset.pick) {
+      const patch = t.dataset.paid ? { paid: t.checked } : { picked_up: t.checked };
+      const { error } = await sb.from('claims').update(patch).eq('id', t.dataset.paid || t.dataset.pick);
+      if (error) say('', error.message); await loadSaleDetail(); return render();
+    }
+  });
+
+  // ---------- start ----------
+  async function start(session) {
+    S.user = session ? session.user : null;
+    if (!S.user) { S.sale = null; return renderLogin(false); }
+    say(''); await refresh();
+  }
+  sb.auth.onAuthStateChange((_event, session) => { if ((session && session.user && session.user.id) !== (S.user && S.user.id)) start(session); });
+  sb.auth.getSession().then(({ data }) => start(data.session));
+})();

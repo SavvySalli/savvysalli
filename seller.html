@@ -1,0 +1,39 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>My sales · Savvy Salli</title>
+<meta name="robots" content="noindex">
+<link rel="icon" href="/img/logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/site.css">
+<style>
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:14px;margin-bottom:24px}
+.stats div{padding:16px 18px;border-radius:18px;background:var(--paper);border:2px solid var(--line)}
+.stats b{display:block;font:700 30px 'Fredoka',sans-serif}
+.tabs{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:18px;padding-bottom:10px;border-bottom:2px solid var(--line)}
+.irow{display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:10px 14px 10px 10px;border-radius:18px;background:var(--paper);border:2px solid var(--line);margin-bottom:10px}
+.irow img,.irow .noimg{width:64px;height:64px;border-radius:12px;object-fit:cover;background:var(--line);flex:none}
+.irow .t{flex:1 1 220px}
+.irow input[type=text]{width:80px;min-height:42px}
+.irow select{width:auto;min-height:42px}
+.claim{padding:16px;border-radius:18px;background:var(--paper);border:2px solid var(--line);margin-bottom:12px}
+@media print{.claim{break-inside:avoid;border:1px solid #999}}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><img src="/img/logo.jpg" alt="Savvy Salli logo"><span>Savvy Salli</span></a>
+  <nav class="nav" aria-label="Account" id="acct"></nav>
+</div></header>
+<main id="main" class="wrap" style="padding-block:30px 60px"><p class="muted">Loading…</p></main>
+<footer class="foot no-print"><div class="wrap"><span>Savvy Salli seller tools</span><a href="mailto:askSavvysalli@gmail.com">Need help? askSavvysalli@gmail.com</a></div></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/config.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/seller.js"></script>
+</body>
+</html>

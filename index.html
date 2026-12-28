@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Savvy Salli · Yard sales that give back</title>
+<meta name="description" content="Declutter with Salli and help a local cause. Shop and host yard sales in Melrose and nearby towns.">
+<link rel="icon" href="/img/logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/site.css">
+<style>
+.hero{display:flex;flex-wrap:wrap;align-items:center;gap:40px;padding-block:44px 36px}
+.hero .txt{flex:999 1 520px}
+.hero h1{font-size:clamp(36px,5vw,58px);line-height:1.05;margin-bottom:14px}
+.hero h1 span{color:var(--terra)}
+.hero p.lead{font-size:20px;color:var(--soft);max-width:560px;margin:0 0 24px}
+.hero .pic{flex:1 1 300px;display:flex;flex-direction:column;align-items:center;gap:16px}
+.hero .pic img{width:100%;max-width:340px;aspect-ratio:1;border-radius:50%;object-fit:cover;box-shadow:0 0 0 10px var(--paper),0 0 0 12px var(--line2)}
+.bubble{max-width:320px;padding:12px 18px;border-radius:20px;background:var(--paper);border:2px solid var(--line2);font-weight:700;text-align:center}
+.zip{display:flex;flex-wrap:wrap;align-items:flex-end;gap:10px;max-width:460px;margin-top:24px}
+.zip>div{flex:1 1 200px}
+.season{display:flex;flex-wrap:wrap;gap:12px;margin-bottom:20px}
+.season>div{flex:1 1 300px;padding:14px 16px;border-radius:16px;font-size:15px}
+.sale{display:flex;flex-direction:column;background:var(--paper);border:2px solid var(--line);border-radius:22px;overflow:hidden}
+.sale .hd{display:flex;align-items:center;gap:14px;padding:16px 18px}
+.sale .date{flex:none;width:58px;text-align:center;background:var(--paper);border-radius:12px;padding:6px 0}
+.sale .date b{display:block;font:700 26px/1 'Fredoka',sans-serif}
+.sale .date small{font-size:12px;font-weight:800;text-transform:uppercase;color:var(--terraDk)}
+.sale .bd{padding:16px 18px 18px;display:flex;flex-direction:column;gap:6px;flex:1}
+.steps{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:18px;margin:0;padding:0;list-style:none}
+.steps li{padding:22px;border-radius:20px}
+.host{background:var(--sage);color:var(--paper)}
+.host .steps li{background:#5C7234}
+.host .num{display:grid;place-items:center;width:42px;height:42px;border-radius:50%;background:var(--mustard);color:var(--ink);font:700 22px 'Fredoka',sans-serif;margin-bottom:10px}
+.how .steps li{background:var(--paper);border:2px solid var(--line)}
+section.band{padding-block:52px}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><img src="/img/logo.jpg" alt="Savvy Salli logo"><span>Savvy Salli</span></a>
+  <nav class="nav" aria-label="Main">
+    <a href="#calendar">Shop sales</a><a href="#host">Host a sale</a><a href="#how">How it works</a>
+    <a class="btn ghost" href="/seller">Log in</a>
+  </nav>
+</div></header>
+
+<main>
+<section class="wrap hero">
+  <div class="txt">
+    <h1>Declutter with Salli. <span>Help a local cause.</span></h1>
+    <p class="lead">Salli is your declutter sidekick. Snap a photo and she writes the listing, suggests a fair price and builds your yard sale page. Neighbors claim online, and you decide how much goes to a local cause, from 20% all the way to 100%.</p>
+    <div class="row" style="flex:0 0 auto;gap:14px">
+      <a class="btn big" href="#calendar" style="flex:0 0 auto">Shop a yard sale</a>
+      <a class="btn big terra" href="#host" style="flex:0 0 auto">Host a yard sale</a>
+    </div>
+    <form class="zip" id="zipForm">
+      <div><label for="zipIn">Tell Salli your zip, she’ll find sales nearby</label>
+      <input id="zipIn" type="text" inputmode="numeric" maxlength="5" placeholder="e.g. 02176" autocomplete="postal-code"></div>
+      <button class="btn" type="submit" style="background:var(--ink);border-color:var(--ink)">Search</button>
+    </form>
+  </div>
+  <div class="pic">
+    <div class="bubble">Hi, I’m Salli! You take the photos, I’ll do the paperwork. Let’s clear some space.</div>
+    <img src="/img/logo.jpg" alt="Savvy Salli in her patchwork cape, pushing a cart of treasures">
+  </div>
+</section>
+
+<div class="quilt" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+
+<section id="calendar" class="wrap band">
+  <div class="row" style="align-items:flex-end;justify-content:space-between;margin-bottom:16px">
+    <div style="flex:1 1 400px"><h2 style="font-size:40px">Yard sale calendar</h2>
+    <p class="muted" style="margin:4px 0 0">Salli rounds up every sale near you, with the cause each one supports.</p></div>
+    <p id="areaLine" style="flex:0 1 auto;margin:0;font-weight:700" class="muted">Melrose &amp; nearby towns</p>
+  </div>
+  <div class="season">
+    <div style="background:var(--sky)"><strong>Winter sales are virtual.</strong> Shop online all week, then pick up during a set weekend window. No outdoor sale.</div>
+    <div style="background:var(--mustard)"><strong>Spring to fall: driveway sales.</strong> Claim favorites online, then browse everything else in person on sale morning.</div>
+  </div>
+  <div id="months" role="group" aria-label="Filter by month" class="row" style="gap:8px;margin-bottom:22px"></div>
+  <div id="sales" class="grid" style="grid-template-columns:repeat(auto-fill,minmax(300px,1fr))"><p class="muted">Loading sales…</p></div>
+</section>
+
+<section id="host" class="host"><div class="wrap band">
+  <h2 style="font-size:40px;margin-bottom:8px">Host a yard sale</h2>
+  <p style="font-size:19px;max-width:640px;margin:0 0 26px">Pick a weekend and a cause, and Salli handles the rest: listings, prices, your sale page and a flyer to share.</p>
+  <ol class="steps" style="margin-bottom:28px">
+    <li><div class="num">1</div><h3 style="font-size:22px;margin-bottom:6px">Snap your stuff</h3><p style="margin:0">A front photo and the tag. Salli writes the title, size, description and a fair price, and only asks what she can’t see.</p></li>
+    <li><div class="num">2</div><h3 style="font-size:22px;margin-bottom:6px">Pick a date and a cause</h3><p style="margin:0">Choose a weekend and a local nonprofit, then set your giving: keep up to 80%, or give it all. Every sale gives at least 20%.</p></li>
+    <li><div class="num">3</div><h3 style="font-size:22px;margin-bottom:6px">Share and sell</h3><p style="margin:0">Salli makes your sale link. Neighbors claim online; you set out their items on sale day.</p></li>
+  </ol>
+  <a class="btn big" href="/seller" style="background:var(--mustard);border-color:var(--mustard);color:var(--ink)">Start my sale with Salli</a>
+</div></section>
+
+<section id="how" class="wrap band how">
+  <h2 style="font-size:40px;margin-bottom:22px">How shopping works</h2>
+  <ol class="steps">
+    <li><h3 style="font-size:21px;margin-bottom:6px">Find a sale</h3><p style="margin:0">Search your zip code and browse the calendar.</p></li>
+    <li><h3 style="font-size:21px;margin-bottom:6px">Claim what you love</h3><p style="margin:0">Reserve items online. Every purchase gives at least 20% to a local cause.</p></li>
+    <li><h3 style="font-size:21px;margin-bottom:6px">Pick up on sale day</h3><p style="margin:0">Grab your items in the pickup window, or come early to browse the driveway.</p></li>
+  </ol>
+</section>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <span><strong style="color:var(--mustard);font-family:Fredoka">Savvy Salli</strong> · Be savvy. Help your wallet, your community, your planet.</span>
+  <a href="mailto:askSavvysalli@gmail.com">askSavvysalli@gmail.com</a>
+</div></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/config.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/home.js"></script>
+</body>
+</html>

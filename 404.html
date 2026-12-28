@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Yard sale · Savvy Salli</title>
+<link rel="icon" href="/img/logo.jpg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Fredoka:wght@500;600;700&family=Nunito:wght@400;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="/css/site.css">
+<style>
+.saleTop{display:flex;flex-wrap:wrap;gap:28px;padding-block:32px 8px}
+.saleTop .txt{flex:999 1 520px}
+.facts{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:0}
+.facts div{padding:14px 16px;border-radius:16px;background:var(--paper);border:2px solid var(--line)}
+.facts dt{font-size:13px;font-weight:800;color:var(--terraDk)}.facts dd{margin:2px 0 0;font-weight:700}
+.raise{flex:1 1 300px;padding:22px;border-radius:22px;background:var(--sage);color:var(--paper);display:flex;flex-direction:column;gap:8px}
+.bar{height:12px;border-radius:999px;background:var(--sageDk);overflow:hidden}.bar i{display:block;height:100%;background:var(--mustard);border-radius:999px}
+.bag{background:var(--paper);border-top:2px dashed var(--line2);margin-top:40px}
+.bag li.line{display:flex;align-items:center;gap:12px;padding:8px;border-radius:14px;background:var(--cream)}
+.bag li.line img{width:52px;height:52px;border-radius:10px;object-fit:cover}
+</style>
+</head>
+<body>
+<header class="top"><div class="wrap">
+  <a class="brand" href="/"><img src="/img/logo.jpg" alt="Savvy Salli logo"><span>Savvy Salli</span></a>
+  <nav class="nav" aria-label="Main">
+    <a href="/">← All yard sales</a>
+    <a class="btn" href="#bag" id="bagBtn">Your bag</a>
+  </nav>
+</div></header>
+
+<main id="main">
+  <div class="wrap" style="padding-block:40px"><p class="muted">Loading the sale…</p></div>
+</main>
+
+<footer class="foot"><div class="wrap">
+  <span>Hosted on Savvy Salli · Be savvy.</span>
+  <span id="footNote"></span>
+</div></footer>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="/js/config.js"></script>
+<script src="/js/common.js"></script>
+<script src="/js/sale.js"></script>
+</body>
+</html>

@@ -1,0 +1,255 @@
+// Savvy Salli — email notifications
+// Called by database triggers (via pg_net) with { type, id }:
+//   claim        → buyer receipt + seller alert (+ quiet copy to Savvy Salli)
+//   sale_live    → heads-up to the cause contact
+//   sale_closed  → after-sale summary to the cause contact and the seller
+// Each email is sent at most once (tracked with *_notified_at columns).
+import "jsr:@supabase/functions-js/edge-runtime.d.ts";
+import { createClient } from "npm:@supabase/supabase-js@2";
+
+const SITE = "https://www.savvysalli.com";
+const SHOP = "askSavvysalli@gmail.com";
+const FROM = Deno.env.get("EMAIL_FROM") ?? "Savvy Salli <salli@savvysalli.com>";
+const RESEND_KEY = Deno.env.get("RESEND_API_KEY") ?? "";
+
+const db = createClient(
+  Deno.env.get("SUPABASE_URL")!,
+  Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!,
+  { auth: { persistSession: false } },
+);
+
+const esc = (s: unknown) =>
+  String(s ?? "").replace(/[&<>"']/g, (c) =>
+    ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]!)
+  );
+const money = (n: unknown) => "$" + Number(n ?? 0).toFixed(2);
+const fmtDate = (d: string | null) =>
+  d
+    ? new Date(d + "T12:00:00Z").toLocaleDateString("en-US", {
+      weekday: "long", month: "long", day: "numeric", timeZone: "UTC",
+    })
+    : "";
+const same = (a?: string | null, b?: string | null) =>
+  !!a && !!b && a.trim().toLowerCase() === b.trim().toLowerCase();
+
+function layout(title: string, inner: string) {
+  return `<!doctype html><html><body style="margin:0;background:#f6f0e4;font-family:Georgia,'Times New Roman',serif;color:#3b3a36">
+<div style="max-width:560px;margin:0 auto;padding:24px 16px">
+  <div style="text-align:center;margin-bottom:16px">
+    <img src="${SITE}/img/logo.jpg" alt="Savvy Salli" width="96" style="border-radius:50%">
+  </div>
+  <div style="background:#fffdf8;border:1px solid #e6dccb;border-radius:14px;padding:24px">
+    <h1 style="font-size:22px;margin:0 0 14px;color:#b5603f">${title}</h1>
+    ${inner}
+  </div>
+  <p style="text-align:center;font-size:12px;color:#8a8478;margin:16px 0 0">
+    Savvy Salli · Help your wallet. Your community. Your planet.<br>
+    <a href="${SITE}" style="color:#7d9a7e">www.savvysalli.com</a> · Questions? Reply to this email.
+  </p>
+</div></body></html>`;
+}
+
+function itemTable(items: { title: string; price: number }[]) {
+  const rows = items.map((i) =>
+    `<tr><td style="padding:6px 0;border-bottom:1px solid #eee5d6">${esc(i.title)}</td>
+     <td style="padding:6px 0;border-bottom:1px solid #eee5d6;text-align:right">${money(i.price)}</td></tr>`
+  ).join("");
+  return `<table style="width:100%;border-collapse:collapse;font-size:15px">${rows}</table>`;
+}
+
+async function send(msg: {
+  to: string | string[]; subject: string; html: string; bcc?: string[]; reply_to?: string;
+}) {
+  if (!RESEND_KEY) throw new Error("RESEND_API_KEY is not set yet");
+  const r = await fetch("https://api.resend.com/emails", {
+    method: "POST",
+    headers: { Authorization: `Bearer ${RESEND_KEY}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ from: FROM, reply_to: msg.reply_to ?? SHOP, ...msg }),
+  });
+  if (!r.ok) throw new Error(`Resend ${r.status}: ${await r.text()}`);
+}
+
+async function sellerEmail(id: string) {
+  const { data } = await db.auth.admin.getUserById(id);
+  return data?.user?.email ?? null;
+}
+
+async function loadSale(id: string) {
+  const { data, error } = await db.from("sales")
+    .select("id,slug,title,town,kind,shop_closes,pickup_date,pickup_window,give_pct,status,seller_id,cause_id,live_notified_at,summary_notified_at,causes(name,venmo)")
+    .eq("id", id).single();
+  if (error) throw error;
+  return data as any;
+}
+
+const hello = (c: { contact_name?: string | null } | null) => {
+  const first = (c?.contact_name ?? "").trim().split(/\s+/)[0];
+  return first ? `<p style="font-size:15px;margin:0 0 10px">Hi ${esc(first)},</p>` : "";
+};
+
+async function causeContact(causeId: string | null): Promise<{ email: string; contact_name: string | null } | null> {
+  if (!causeId) return null;
+  const { data } = await db.from("cause_contacts").select("email,contact_name").eq("cause_id", causeId).maybeSingle();
+  return data ?? null;
+}
+
+// ---------- claim ----------
+async function onClaim(id: string) {
+  // Lock in "notified" first so two calls can never double-send
+  const { data: claim } = await db.from("claims")
+    .update({ notified_at: new Date().toISOString() })
+    .eq("id", id).is("notified_at", null)
+    .select("id,sale_id,order_code,buyer_first_name,buyer_email,total")
+    .maybeSingle();
+  if (!claim) return "already sent";
+  try {
+    const sale = await loadSale(claim.sale_id);
+    const { data: rows } = await db.from("claim_items").select("items(title,price)").eq("claim_id", id);
+    const items = (rows ?? []).map((r: any) => r.items).filter(Boolean);
+    const cause = sale.causes?.name ?? "the cause";
+    const venmo = sale.causes?.venmo as string | undefined;
+    const give = Number(claim.total) * sale.give_pct / 100;
+    const saleUrl = `${SITE}/sale/${sale.slug}`;
+
+    const payLine = venmo
+      ? `Venmo <strong>${money(claim.total)}</strong> to <strong>${esc(venmo)}</strong> with the note <strong>“Savvy Salli ${esc(claim.order_code)}”</strong>.
+         <br><a href="https://venmo.com/u/${encodeURIComponent(venmo.replace(/^@/, ""))}" style="color:#7d9a7e">Open Venmo</a>`
+      : `Pay <strong>${money(claim.total)}</strong> as the seller directs.`;
+
+    await send({
+      to: claim.buyer_email,
+      subject: `You claimed it! Order ${claim.order_code} · ${sale.title}`,
+      html: layout(`Thanks, ${esc(claim.buyer_first_name)}! Your items are held.`, `
+        <p style="font-size:15px;margin:0 0 12px">Order <strong>${esc(claim.order_code)}</strong> from
+          <a href="${saleUrl}" style="color:#7d9a7e">${esc(sale.title)}</a> in ${esc(sale.town)}.</p>
+        ${itemTable(items)}
+        <p style="font-size:17px;margin:12px 0"><strong>Total: ${money(claim.total)}</strong>
+          · ${money(give)} goes to ${esc(cause)} (${sale.give_pct}%).</p>
+        <h2 style="font-size:16px;margin:18px 0 6px">What happens next</h2>
+        <ol style="font-size:15px;padding-left:20px;margin:0">
+          <li style="margin-bottom:6px">${payLine}</li>
+          <li style="margin-bottom:6px">Watch your email: the seller will send the pickup address before ${fmtDate(sale.pickup_date)}.</li>
+          <li>Pick up on <strong>${fmtDate(sale.pickup_date)}, ${esc(sale.pickup_window)}</strong>. Bring your order number.</li>
+        </ol>`),
+    });
+
+    const seller = await sellerEmail(sale.seller_id);
+    const sellerHtml = layout(`New claim: ${esc(claim.order_code)}`, `
+      <p style="font-size:15px;margin:0 0 12px"><strong>${esc(claim.buyer_first_name)}</strong>
+        (<a href="mailto:${esc(claim.buyer_email)}" style="color:#7d9a7e">${esc(claim.buyer_email)}</a>)
+        claimed from <strong>${esc(sale.title)}</strong>:</p>
+      ${itemTable(items)}
+      <p style="font-size:16px;margin:12px 0"><strong>Total: ${money(claim.total)}</strong> · ${money(give)} to ${esc(cause)}</p>
+      <p style="font-size:15px;margin:0">When their Venmo comes through, tick <em>Paid</em> in your
+        <a href="${SITE}/seller" style="color:#7d9a7e">dashboard</a>. Remember to email them the pickup address before ${fmtDate(sale.pickup_date)}.</p>`);
+    if (seller) {
+      await send({
+        to: seller, reply_to: claim.buyer_email,
+        subject: `New claim ${claim.order_code} · ${claim.buyer_first_name} · ${money(claim.total)}`,
+        html: sellerHtml,
+        bcc: same(seller, SHOP) ? undefined : [SHOP],
+      });
+    } else {
+      await send({ to: SHOP, subject: `New claim ${claim.order_code} (no seller email found)`, html: sellerHtml });
+    }
+    return "sent";
+  } catch (e) {
+    await db.from("claims").update({ notified_at: null }).eq("id", id); // allow a retry
+    throw e;
+  }
+}
+
+// ---------- sale goes live ----------
+async function onSaleLive(id: string) {
+  const { data: cur } = await db.from("sales").select("status").eq("id", id).maybeSingle();
+  if (cur?.status !== "live") return "sale not live";
+  const { data: locked } = await db.from("sales")
+    .update({ live_notified_at: new Date().toISOString() })
+    .eq("id", id).is("live_notified_at", null).select("id").maybeSingle();
+  if (!locked) return "already sent";
+  try {
+    const sale = await loadSale(id);
+    const contact = await causeContact(sale.cause_id);
+    if (!contact) return "no cause contact";
+    const to = contact.email;
+    const cause = sale.causes?.name ?? "your organization";
+    const venmo = sale.causes?.venmo as string | undefined;
+    await send({
+      to, bcc: [SHOP],
+      subject: `A Savvy Salli yard sale is raising money for ${cause}`,
+      html: layout(`Good news for ${esc(cause)}!`, `${hello(contact)}
+        <p style="font-size:15px">A neighbor in ${esc(sale.town)} is decluttering with Savvy Salli and has chosen
+          <strong>${esc(cause)}</strong> to receive <strong>${sale.give_pct}%</strong> of their yard sale.</p>
+        <p style="font-size:15px"><a href="${SITE}/sale/${sale.slug}" style="color:#7d9a7e"><strong>${esc(sale.title)}</strong></a><br>
+          Shopping open until ${fmtDate(sale.shop_closes)} · Pickup ${fmtDate(sale.pickup_date)}, ${esc(sale.pickup_window)}</p>
+        ${venmo ? `<p style="font-size:15px">Buyers will Venmo <strong>${esc(venmo)}</strong> directly, with notes that start
+          “Savvy Salli SS-…”, so you can spot them.</p>` : ""}
+        <p style="font-size:15px">After pickup day we'll send you a short summary of what was raised.
+          There's nothing you need to do, but sharing the sale link with your families is a big help!</p>
+        <p style="font-size:14px;color:#8a8478">If you'd rather not be featured, just reply to this email and we'll take your name off.</p>`),
+    });
+    return "sent";
+  } catch (e) {
+    await db.from("sales").update({ live_notified_at: null }).eq("id", id);
+    throw e;
+  }
+}
+
+// ---------- sale closed: summary ----------
+async function onSaleClosed(id: string) {
+  const { data: cur } = await db.from("sales").select("status").eq("id", id).maybeSingle();
+  if (cur?.status !== "closed") return "sale not closed";
+  const { data: locked } = await db.from("sales")
+    .update({ summary_notified_at: new Date().toISOString() })
+    .eq("id", id).is("summary_notified_at", null).select("id").maybeSingle();
+  if (!locked) return "already sent";
+  try {
+    const sale = await loadSale(id);
+    const { data: claims } = await db.from("claims").select("total,paid").eq("sale_id", id);
+    const all = claims ?? [];
+    const claimed = all.reduce((t: number, c: any) => t + Number(c.total), 0);
+    const paid = all.filter((c: any) => c.paid).reduce((t: number, c: any) => t + Number(c.total), 0);
+    const pct = sale.give_pct / 100;
+    const cause = sale.causes?.name ?? "the cause";
+    const inner = `
+      <p style="font-size:15px"><strong>${esc(sale.title)}</strong> in ${esc(sale.town)} has wrapped up.</p>
+      <table style="width:100%;border-collapse:collapse;font-size:15px">
+        <tr><td style="padding:6px 0">Orders</td><td style="text-align:right">${all.length}</td></tr>
+        <tr><td style="padding:6px 0">Total claimed</td><td style="text-align:right">${money(claimed)}</td></tr>
+        <tr><td style="padding:6px 0">Marked paid by the seller</td><td style="text-align:right">${money(paid)}</td></tr>
+        <tr><td style="padding:6px 0"><strong>For ${esc(cause)} (${sale.give_pct}%)</strong></td>
+            <td style="text-align:right"><strong>${money(paid * pct)}</strong></td></tr>
+      </table>
+      <p style="font-size:15px">Thank you for being part of a savvier, greener community!</p>`;
+    const contact = await causeContact(sale.cause_id);
+    const to = contact?.email ?? null;
+    if (to) {
+      await send({ to, bcc: [SHOP], subject: `Your Savvy Salli summary: ${money(paid * pct)} for ${cause}`, html: layout(`The sale is done. Here's what it raised.`, hello(contact) + inner) });
+    }
+    const seller = await sellerEmail(sale.seller_id);
+    if (seller && !same(seller, to)) {
+      await send({ to: seller, subject: `Sale summary: ${sale.title}`, html: layout(`Nice work, decluttering champ!`, inner) });
+    }
+    return "sent";
+  } catch (e) {
+    await db.from("sales").update({ summary_notified_at: null }).eq("id", id);
+    throw e;
+  }
+}
+
+Deno.serve(async (req) => {
+  if (req.method !== "POST") return new Response("ok");
+  try {
+    const { type, id } = await req.json();
+    if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) return new Response("bad id", { status: 400 });
+    const result = type === "claim" ? await onClaim(id)
+      : type === "sale_live" ? await onSaleLive(id)
+      : type === "sale_closed" ? await onSaleClosed(id)
+      : "unknown type";
+    console.log(type, id, result);
+    return Response.json({ result });
+  } catch (e) {
+    console.error(e);
+    return Response.json({ error: String(e) }, { status: 500 });
+  }
+});
