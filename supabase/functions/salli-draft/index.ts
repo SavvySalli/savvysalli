@@ -8,7 +8,7 @@ import { encodeBase64 } from "jsr:@std/encoding@1/base64";
 
 const KEY = Deno.env.get("ANTHROPIC_API_KEY") ?? "";
 const MODEL = Deno.env.get("SALLI_MODEL") ?? "claude-haiku-5-5";
-const DAILY_LIMIT = Number(Deno.env.get("SALLI_DAILY_LIMIT") ?? "40");
+const DAILY_LIMIT = Number(Deno.env.get("SALLI_DAILY_LIMIT") ?? "150");
 
 const CATEGORIES = [
   "Shirts", "Pants", "Shorts", "Sweaters", "Jackets & coats", "Dresses & skirts", "Shoes",

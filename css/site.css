@@ -85,3 +85,18 @@ footer.foot a{color:var(--mustard)}
 .newcause{background:var(--cream,#f6efe0);border:1px solid var(--line,#e6dccb);border-radius:14px;padding:14px;margin:0 0 14px}
 .linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:800;color:var(--terraDk,#9a4a2e);text-decoration:underline;cursor:pointer}
 .badge.paused{background:var(--mustard,#f2d98c);color:var(--mustardInk,#5c4a12)}
+/* Add a stack with Salli */
+.stackbox{position:relative;border:2px dashed var(--mustard,#d9a441);margin-bottom:16px}
+.stackgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px;margin-top:14px}
+.scard{background:var(--paper,#fffdf8);border:1px solid var(--line,#e6dccb);border-radius:16px;padding:12px}
+.scard .field{margin-bottom:8px}
+.scard .row>.field{flex:1 1 110px}
+.sthumb{width:84px;height:84px;object-fit:cover;border-radius:12px;flex:0 0 auto}
+.scard.small-card{display:flex;flex-direction:column;gap:4px;opacity:.85}
+.scard.small-card img{width:56px;height:56px;object-fit:cover;border-radius:10px}
+.spin{display:inline-block;width:12px;height:12px;border:2px solid currentColor;border-right-color:transparent;border-radius:50%;animation:spin .8s linear infinite;vertical-align:-1px}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){.spin{animation:none}}
+
+.scard input,.scard select,.scard textarea{width:100%;max-width:100%;box-sizing:border-box}
+.scard .row{flex-wrap:wrap}
