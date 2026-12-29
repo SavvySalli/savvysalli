@@ -3,7 +3,7 @@
   const { esc, money, fmtDate, photoUrl } = SS;
   const main = document.getElementById('main');
   const acct = document.getElementById('acct');
-  const S = { user: null, sales: [], causes: [], sale: null, items: [], claims: [], tab: 'items', msg: '', err: '', armed: null, adding: false, editing: false, up: {}, editItem: null, stack: null, founder: false };
+  const S = { user: null, sales: [], causes: [], sale: null, items: [], claims: [], tab: 'items', msg: '', err: '', armed: null, adding: false, editing: false, up: {}, editItem: null, stack: null, founder: false, shareOpen: false };
 
   const STATUS = {
     draft: ['Draft · hidden', 'Only you can see it while you set it up.'],
@@ -97,10 +97,17 @@
         <div class="row no-print" style="flex:0 1 auto;gap:10px;flex-wrap:wrap">
           <span class="btn" style="flex:0 0 auto;cursor:default;background:${sale.status === 'live' ? 'var(--sage)' : 'var(--terraDk)'};border-color:transparent">${(STATUS[sale.status] || [sale.status])[0]}</span>
           <a class="btn ghost" style="flex:0 0 auto" href="/sale/?s=${encodeURIComponent(sale.slug)}" target="_blank" rel="noopener">View sale page</a>
+          ${['live', 'paused'].includes(sale.status) ? `<button type="button" class="btn ghost" id="shareBtn" style="flex:0 0 auto">📣 Share</button>` : ''}
           <button type="button" class="btn ghost" id="newSale" style="flex:0 0 auto">+ New sale</button>
         </div>
       </div>
       ${banner()}
+      ${S.shareOpen && ['live', 'paused'].includes(sale.status) ? `<div id="shareBox" class="sharebox no-print">
+        <button type="button" class="linkbtn sharex" id="shareClose" aria-label="Close">✕</button>
+        <p class="mineh" style="margin:0 0 4px">${S.shareOpen === 'new' ? '🎉 Your sale is live! Share it with your neighbors.' : '📣 Share your sale'}</p>
+        <p class="small muted" style="margin:0 0 10px">Post it in your town’s Facebook groups, text it to friends, or email it to the cause so they can spread the word.</p>
+        <div id="shareInner"><p class="small muted">Getting your link…</p></div>
+      </div>` : ''}
       <div class="stats no-print">
         <div><span class="small muted">Items listed</span><b>${S.items.length}${planOf(sale).limit ? `<span class="of"> of ${planOf(sale).limit}</span>` : ''}</b>
           <span class="small">${S.founder ? 'Founder · always free' : esc(planOf(sale).name) + ' plan'}</span>
@@ -112,11 +119,27 @@
       <div class="tabs no-print" role="tablist">${tab('items', 'Items')}${tab('claims', 'Claims & pickup')}${tab('settings', 'Sale settings')}</div>
       <div id="tabBody">${S.tab === 'items' ? itemsTab() : S.tab === 'claims' ? claimsTab() : saleFormHTML(sale)}</div>`;
     if (S.tab === 'settings') wireGive();
+    afterRender();
   }
 
   const CATEGORIES = ['Shirts', 'Pants', 'Shorts', 'Sweaters', 'Jackets & coats', 'Dresses & skirts', 'Shoes', 'Accessories', "Kids' clothes", 'Costumes', 'Toys & games', 'Books', 'Home & kitchen', 'Sports gear', 'Other'];
   const CONDITIONS = ['New with tags', 'Like new', 'Excellent', 'Good', 'Well loved'];
   const catList = () => `<datalist id="catList">${CATEGORIES.map(c => `<option value="${esc(c)}">`).join('')}</datalist>`;
+
+  async function fillShare() {
+    const box = document.getElementById('shareInner'); if (!box || !S.sale) return;
+    const sale = S.sale, link = await SS.shareLink(sale.slug);
+    if (!document.getElementById('shareInner')) return;
+    box.innerHTML = `<div class="row" style="gap:16px;align-items:center">
+        <img src="${esc(link.card)}" alt="Preview of your share card" class="sharecard">
+        <div style="flex:1 1 300px">
+          ${SS.shareButtons(link.url, sale.title + ' · a yard sale for a cause')}
+          <p class="small muted" style="margin:8px 0 0">${link.ready
+            ? '✓ Your sale’s own share card (above) is ready. Facebook shows it when you post the link.'
+            : 'Salli is making your sale’s own share card, with its photos. It’s usually ready within 15 minutes. Sharing now shows the Savvy Salli card instead. Tip: share once your photos are in!'}</p>
+          <p class="small" style="margin:6px 0 0;word-break:break-all"><a href="${esc(link.url)}" target="_blank" rel="noopener">${esc(link.url)}</a></p>
+        </div></div>`;
+  }
 
   function itemRowHTML(i) {
     if (S.editItem === i.id) return itemFormHTML(i);
@@ -180,6 +203,8 @@ ${editing ? `        <div class="salli-box">
           ${editing ? '<button type="button" class="btn ghost" id="cancelEdit" style="flex:0 0 auto">Cancel</button>' : ''}</div>
       </form>`;
   }
+
+  function afterRender() { if (S.shareOpen) fillShare(); }
 
   function itemsTab() {
     const rows = S.items.map(itemRowHTML).join('');
@@ -428,11 +453,13 @@ ${editing ? `        <div class="salli-box">
       const ce = await sb.rpc('set_cause_contact', { p_cause: row.cause_id, p_email: cemail || null, p_name: cname || null });
       if (ce.error) { say('', ce.error.message); return rerender(f); }
     }
+    const wasLive = S.sale && S.editing !== 'new' && S.sale.status === 'live';
     let res;
     if (S.sale && S.editing !== 'new') res = await sb.from('sales').update(row).eq('id', S.sale.id).select().single();
     else res = await sb.from('sales').insert({ ...row, slug: slugify(row.title), seller_id: S.user.id }).select().single();
     if (res.error) { say('', res.error.message); return rerender(f); }
     S.sale = res.data; S.editing = false; S.tab = 'items';
+    if (row.status === 'live' && !wasLive) S.shareOpen = 'new';
     say(row.status === 'live' ? 'Saved. Your sale is live!' : 'Saved. Set the status to Live when you’re ready to share it.');
     await refresh();
   }
@@ -578,6 +605,8 @@ ${editing ? `        <div class="salli-box">
     if (ed && ed.tagName === 'BUTTON') { S.editItem = ed.dataset.edit; S.adding = false; S.up = {}; say(''); render(); const fm = document.getElementById('itemForm'); if (fm) fm.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (t.id === 'cancelEdit') { S.editItem = null; S.up = {}; return render(); }
     if (t.id === 'salliBtn') return askSalli();
+    if (t.id === 'shareBtn') { S.shareOpen = S.shareOpen ? false : 'again'; render(); const sb2 = document.getElementById('shareBox'); if (sb2) sb2.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+    if (t.id === 'shareClose') { S.shareOpen = false; return render(); }
     if (t.id === 'newSale') { S.editing = 'new'; say(''); return renderSaleForm(null); }
     if (t.id === 'cancelNew') { S.editing = false; return render(); }
     if (t.id === 'printBtn') { document.querySelectorAll('.print-only').forEach(x => x.style.display = 'block'); window.print(); return; }

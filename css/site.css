@@ -113,3 +113,11 @@ footer.foot a{color:var(--mustard)}
 .pill{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:99px;background:var(--line,#e6dccb)}
 .pill.live{background:var(--sage,#6e8b4e);color:#fff}
 .pill.paused{background:var(--mustard,#f2d98c)}
+/* Sharing */
+.sharebox{position:relative;background:var(--paper);border:2px solid var(--sage);border-radius:18px;padding:16px 18px;margin:0 0 16px}
+.sharex{position:absolute;top:10px;right:14px;text-decoration:none;font-size:18px;color:var(--soft)}
+.sharecard{width:300px;max-width:100%;aspect-ratio:1200/630;object-fit:cover;border-radius:12px;border:1px solid var(--line);flex:0 0 auto}
+.sharebtns{display:flex;flex-wrap:wrap;gap:8px}
+.sharebtns .btn{flex:0 0 auto}
+.btn.fb{background:#1877F2;border-color:#1877F2;color:#fff}
+.btn.fb:hover{background:#0f63d0;color:#fff}

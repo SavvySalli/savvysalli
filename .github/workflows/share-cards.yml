@@ -1,0 +1,33 @@
+# Makes each public sale's Facebook/text preview card (s/<slug>/), every 10 minutes.
+# Reads only public sale info with the site's public key. Commits only when a card changed.
+name: Share cards
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths: ["scripts/make_cards.py", "img/icon-512.png", ".github/workflows/share-cards.yml"]
+permissions:
+  contents: write
+concurrency:
+  group: share-cards
+  cancel-in-progress: false
+jobs:
+  cards:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install --quiet pillow
+      - run: python3 scripts/make_cards.py
+      - name: Save new or changed cards
+        run: |
+          git add -A s img/share.jpg
+          if git diff --cached --quiet; then echo "No changes"; exit 0; fi
+          git -c user.name="Savvy Salli cards" -c user.email="askSavvysalli@gmail.com" commit -m "Update share cards"
+          git pull --rebase --quiet origin main
+          git push

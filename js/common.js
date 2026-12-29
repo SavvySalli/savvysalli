@@ -22,6 +22,38 @@
 
   window.SS = { esc, money, fmtDate, monthOf, dayOf, todayISO, photoUrl, MON };
 
+  // ---------- Sharing ----------
+  // The sale's own share page (with its photo card) once it's been made, else the regular sale link
+  SS.shareLink = async slug => {
+    const plain = location.origin + '/sale/?s=' + encodeURIComponent(slug);
+    try {
+      const r = await fetch('/s/' + encodeURIComponent(slug) + '/card.json', { cache: 'no-store' });
+      if (r.ok) return { url: location.origin + '/s/' + encodeURIComponent(slug) + '/', card: '/s/' + encodeURIComponent(slug) + '/card.jpg?t=' + Date.now(), ready: true };
+    } catch (_) {}
+    return { url: plain, card: '/img/share.jpg', ready: false };
+  };
+  SS.shareButtons = (url, title) => {
+    const u = encodeURIComponent(url), msg = encodeURIComponent(title + ' ' + url);
+    return `<div class="sharebtns">
+      <a class="btn fb" href="https://www.facebook.com/sharer/sharer.php?u=${u}" target="_blank" rel="noopener">Share on Facebook</a>
+      <button type="button" class="btn ghost" data-share-copy="${esc(url)}">Copy link</button>
+      <a class="btn ghost" href="sms:?&body=${msg}">Text</a>
+      <a class="btn ghost" href="mailto:?subject=${encodeURIComponent(title)}&body=${msg}">Email</a>
+      ${navigator.share ? `<button type="button" class="btn ghost" data-share-native="${esc(url)}" data-share-title="${esc(title)}">More…</button>` : ''}
+    </div>`;
+  };
+  document.addEventListener('click', async e => {
+    const c = e.target.closest('[data-share-copy]');
+    if (c) {
+      try { await navigator.clipboard.writeText(c.dataset.shareCopy); c.textContent = 'Copied! ✓'; }
+      catch (_) { window.prompt('Copy this link:', c.dataset.shareCopy); }
+      setTimeout(() => { c.textContent = 'Copy link'; }, 2500);
+      return;
+    }
+    const n = e.target.closest('[data-share-native]');
+    if (n) { try { await navigator.share({ title: n.dataset.shareTitle, url: n.dataset.shareNative }); } catch (_) {} }
+  });
+
   // Signed-in sellers see "My sales" in the header on every page
   SS.session = sb.auth.getSession().then(({ data }) => {
     const user = data && data.session ? data.session.user : null;

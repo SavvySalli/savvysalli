@@ -46,6 +46,10 @@
         </div>
         <h1 style="font-size:clamp(34px,4.6vw,50px);margin-bottom:10px">${esc(sale.title)}</h1>
         ${sale.description ? `<p class="muted" style="font-size:19px;max-width:620px;margin:0 0 16px">${esc(sale.description)}</p>` : ''}
+        <div class="no-print" style="margin:0 0 14px">
+          <button type="button" class="btn ghost" id="shopShare" style="flex:0 0 auto">📣 Share this sale</button>
+          <div id="shopShareBox" style="display:none;margin-top:10px"></div>
+        </div>
         <dl class="facts">
           <div><dt>Shop online</dt><dd>Through ${fmtDate(sale.shop_closes)}</dd></div>
           <div><dt>Pickup</dt><dd>${fmtDate(sale.pickup_date)} · ${esc(sale.pickup_window)}</dd></div>
@@ -152,4 +156,13 @@
   document.addEventListener('visibilitychange', async () => { if (!document.hidden && sale && !busy) { await load(); render(); } });
 
   if (await load()) render();
+  document.addEventListener('click', async e => {
+    if (e.target.id !== 'shopShare' || !sale) return;
+    const link = await SS.shareLink(sale.slug);
+    const title = sale.title + ' · a yard sale for ' + (sale.causes ? sale.causes.name : 'a local cause');
+    if (navigator.share && matchMedia('(pointer:coarse)').matches) { try { await navigator.share({ title, url: link.url }); return; } catch (_) { return; } }
+    const box = document.getElementById('shopShareBox');
+    box.style.display = box.style.display === 'none' ? '' : 'none';
+    box.innerHTML = SS.shareButtons(link.url, title);
+  });
 })();
