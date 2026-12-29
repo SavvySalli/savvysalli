@@ -85,7 +85,7 @@ footer.foot a{color:var(--mustard)}
 .newcause{background:var(--cream,#f6efe0);border:1px solid var(--line,#e6dccb);border-radius:14px;padding:14px;margin:0 0 14px}
 .linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:800;color:var(--terraDk,#9a4a2e);text-decoration:underline;cursor:pointer}
 .badge.paused{background:var(--mustard,#f2d98c);color:var(--mustardInk,#5c4a12)}
-/* Add a stack with Salli */
+/* Snap & list with Salli */
 .stackbox{position:relative;border:2px dashed var(--mustard,#d9a441);margin-bottom:16px}
 .stackgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(280px,100%),1fr));gap:14px;margin-top:14px}
 .scard{background:var(--paper,#fffdf8);border:1px solid var(--line,#e6dccb);border-radius:16px;padding:12px}

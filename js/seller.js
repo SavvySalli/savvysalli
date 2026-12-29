@@ -166,7 +166,7 @@
     return `
       <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px">
         <p class="muted" style="flex:1 1 300px;margin:0">Change a price (it saves when you leave the box), mark something sold, or tap <strong>Edit</strong> to change anything, photo included.</p>
-        <button type="button" class="btn" id="stackBtn" style="flex:0 0 auto">${S.stack ? 'Close the stack' : '📸 Add a stack with Salli'}</button>
+        <button type="button" class="btn" id="stackBtn" style="flex:0 0 auto">${S.stack ? 'Close Snap & list' : '📸 Snap & list'}</button>
         <button type="button" class="btn terra" id="addBtn" style="flex:0 0 auto">${S.adding ? 'Close' : '+ Add an item'}</button>
       </div>
       ${S.stack ? `<div id="stack">${stackHTML()}</div>` : ''}
@@ -174,7 +174,7 @@
       <div id="itemList">${rows || '<p class="muted">No items yet. Add your first one!</p>'}</div>`;
   }
 
-  // ---------- "Add a stack with Salli": many photos, one draft each, then review ----------
+  // ---------- "Snap & list with Salli": many photos, one draft each, then review ----------
   const CARD_STATUS = { queued: 'Waiting…', uploading: 'Getting the photo ready…', drafting: 'Salli is looking…', ready: 'Drafted by Salli. Check it, then add it.', needs: 'Fill this one in yourself.', adding: 'Adding…', added: '✓ Added to your sale', skipped: 'Skipped' };
   function stackHTML() {
     const st = S.stack, cards = st.cards;
@@ -184,7 +184,7 @@
     return `<div class="note stackbox">
       <div class="row" style="align-items:center;gap:12px">
         <img src="/img/logo.jpg" alt="" width="52" height="52" style="flex:0 0 auto;border-radius:50%">
-        <div style="flex:1 1 260px"><p style="margin:0;font-weight:800;font-size:18px">Add a stack with Salli</p>
+        <div style="flex:1 1 260px"><p style="margin:0;font-weight:800;font-size:18px">Snap & list with Salli</p>
           <p class="small muted" style="margin:2px 0 0">Pick a bunch of photos at once, one item per photo (up to 50). Salli drafts each one while you wait, then you check them and add them.</p></div>
         <label class="btn terra" style="flex:0 0 auto;cursor:pointer">${cards.length ? 'Add more photos' : 'Choose photos'}<input id="stackFiles" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label>
       </div>
@@ -539,7 +539,7 @@
     if (t.id === 'addBtn') { S.adding = !S.adding; S.editItem = null; S.up = {}; say(''); return render(); }
     if (t.id === 'stackBtn') {
       if (S.stack && S.stack.cards.some(c => ['ready', 'needs', 'queued', 'uploading', 'drafting'].includes(c.status)) && S.armed !== 'stack') {
-        S.armed = 'stack'; t.textContent = 'Drafts not added yet. Tap again to close'; return;
+        S.armed = 'stack'; t.textContent = 'Some drafts aren’t added yet. Tap again to close'; return;
       }
       S.armed = null; S.stack = S.stack ? null : { cards: [], running: false, salliOff: '', note: '' }; S.adding = false; S.editItem = null; say('');
       await loadSaleDetail(); return render();
