@@ -139,7 +139,7 @@
         ${editing ? `<div class="row" style="align-items:center;gap:12px;margin-bottom:12px">
           ${it.photo_path ? `<img src="${esc(photoUrl(it.photo_path))}" alt="" width="72" height="72" style="flex:0 0 auto;object-fit:cover;border-radius:12px">` : ''}
           <p style="flex:1 1 200px;margin:0;font-weight:800;font-size:20px">Edit “${esc(it.title)}”</p></div>` : ''}
-        <div class="salli-box">
+${editing ? `        <div class="salli-box">
           <div class="row" style="align-items:center;gap:12px;margin-bottom:10px">
             <img src="/img/logo.jpg" alt="" width="52" height="52" style="flex:0 0 auto;border-radius:50%">
             <div style="flex:1 1 240px"><p style="margin:0;font-weight:800;font-size:18px">${editing ? 'New photo? Ask Salli again' : 'Add with Salli'}</p>
@@ -153,7 +153,16 @@
           <div id="salliPrev" class="row" style="gap:10px"></div>
           <p id="salliMsg" class="small" role="status" style="margin:6px 0 0"></p>
         </div>
-        <p class="small muted" style="margin:14px 0 8px" id="salliNote">${editing ? 'Or edit it yourself:' : 'Or fill it in yourself:'}</p>
+` : `        <p style="margin:0 0 10px;font-weight:800;font-size:18px">Add an item yourself</p>
+        <div class="row" style="align-items:flex-end">
+          <div class="field"><label for="i-photo">Photo</label><input id="i-photo" type="file" accept="image/*"></div>
+          <div class="field"><label for="i-tag">Tag photo (optional)</label><input id="i-tag" type="file" accept="image/*"></div>
+        </div>
+        <div id="salliPrev" class="row" style="gap:10px"></div>
+        <p id="salliMsg" class="small" role="status" style="margin:6px 0 0"></p>
+        <p class="small muted" style="margin:4px 0 12px">Want Salli to write it for you? Close this and tap <strong>📸 Snap with Salli</strong>.</p>
+`}
+        ${editing ? '<p class="small muted" style="margin:14px 0 8px" id="salliNote">Or edit it yourself:</p>' : ''}
         <div class="row">
           <div class="field"><label for="i-title">Title</label><input id="i-title" type="text" required value="${esc(e.title || '')}"></div>
           <div class="field"><label for="i-brand">Brand</label><input id="i-brand" type="text" value="${esc(e.brand || '')}"></div>
@@ -177,15 +186,15 @@
     return `
       <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px">
         <p class="muted" style="flex:1 1 300px;margin:0">Change a price (it saves when you leave the box), mark something sold, or tap <strong>Edit</strong> to change anything, photo included.</p>
-        <button type="button" class="btn" id="stackBtn" style="flex:0 0 auto">${S.stack ? 'Close Snap & list' : '📸 Snap & list'}</button>
-        <button type="button" class="btn terra" id="addBtn" style="flex:0 0 auto">${S.adding ? 'Close' : '+ Add an item'}</button>
+        <button type="button" class="btn" id="stackBtn" style="flex:0 0 auto">${S.stack ? 'Close Snap with Salli' : '📸 Snap with Salli'}</button>
+        <button type="button" class="btn terra" id="addBtn" style="flex:0 0 auto">${S.adding ? 'Close' : '+ Add manually'}</button>
       </div>
       ${S.stack ? `<div id="stack">${stackHTML()}</div>` : ''}
       ${S.adding ? itemFormHTML(null) : ''}
       <div id="itemList">${rows || '<p class="muted">No items yet. Add your first one!</p>'}</div>`;
   }
 
-  // ---------- "Snap & list with Salli": many photos, one draft each, then review ----------
+  // ---------- "Snap with Salli": one or many photos, one draft each, then review ----------
   const CARD_STATUS = { queued: 'Waiting…', uploading: 'Getting the photo ready…', drafting: 'Salli is looking…', ready: 'Drafted by Salli. Check it, then add it.', needs: 'Fill this one in yourself.', adding: 'Adding…', added: '✓ Added to your sale', skipped: 'Skipped' };
   function stackHTML() {
     const st = S.stack, cards = st.cards;
@@ -195,8 +204,8 @@
     return `<div class="note stackbox">
       <div class="row" style="align-items:center;gap:12px">
         <img src="/img/logo.jpg" alt="" width="52" height="52" style="flex:0 0 auto;border-radius:50%">
-        <div style="flex:1 1 260px"><p style="margin:0;font-weight:800;font-size:18px">Snap & list with Salli</p>
-          <p class="small muted" style="margin:2px 0 0">Pick a bunch of photos at once, one item per photo (up to 50). Salli drafts each one while you wait, then you check them and add them.${!S.founder && (S.sale.plan || 'free') === 'free' ? ' <strong>Part of the Plus and Whole house plans</strong>, free while we test.' : ''}</p></div>
+        <div style="flex:1 1 260px"><p style="margin:0;font-weight:800;font-size:18px">Snap with Salli</p>
+          <p class="small muted" style="margin:2px 0 0">Pick one photo or a bunch at once, one item per photo (up to 50). Salli drafts each one while you wait, then you check them and add them.${!S.founder && (S.sale.plan || 'free') === 'free' ? ' <strong>Part of the Plus and Whole house plans</strong>, free while we test.' : ''}</p></div>
         <label class="btn terra" style="flex:0 0 auto;cursor:pointer">${cards.length ? 'Add more photos' : 'Choose photos'}<input id="stackFiles" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label>
       </div>
       ${st.note ? `<p class="small" style="margin:10px 0 0;color:var(--terraDk)">${esc(st.note)}</p>` : ''}
@@ -369,7 +378,7 @@
           <p class="small muted" style="margin:2px 0 0" id="statusHint">${esc(STATUS[s.status][1])}</p></div>
       </div>
       <div class="field"><label for="s-plan">Plan</label><select id="s-plan">${Object.entries(PLANS).map(([k, p]) => `<option value="${k}" ${(s.plan || 'free') === k ? 'selected' : ''}>${esc(p.name)} · ${p.limit ? 'up to ' + p.limit + ' items' : 'no item limit'} · ${esc(p.price)}</option>`).join('')}</select>
-        <p class="small muted" style="margin:2px 0 0">${S.founder ? 'You’re the founder: every plan is free for you, always.' : 'Payments aren’t switched on yet, so every plan is free while we test.'} Plus and Whole house include 📸 Snap & list.</p></div>
+        <p class="small muted" style="margin:2px 0 0">${S.founder ? 'You’re the founder: every plan is free for you, always.' : 'Payments aren’t switched on yet, so every plan is free while we test.'} Plus and Whole house include 📸 Snap with Salli for big batches.</p></div>
       <div class="field"><label for="s-give">Your giving: <span id="giveOut">${s.give_pct}</span>% to the cause</label>
         <input id="s-give" type="range" min="20" max="100" step="5" value="${s.give_pct}" style="width:100%;accent-color:var(--sage)">
         <p class="small muted" style="margin:2px 0 0">Keep some, give some, or give it all. The minimum is 20%.</p></div>
