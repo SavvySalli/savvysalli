@@ -3,7 +3,7 @@
   const { esc, money, fmtDate, photoUrl } = SS;
   const main = document.getElementById('main');
   const acct = document.getElementById('acct');
-  const S = { user: null, sales: [], causes: [], sale: null, items: [], claims: [], tab: 'items', msg: '', err: '', armed: null, adding: false, editing: false, up: {}, editItem: null, stack: null };
+  const S = { user: null, sales: [], causes: [], sale: null, items: [], claims: [], tab: 'items', msg: '', err: '', armed: null, adding: false, editing: false, up: {}, editItem: null, stack: null, founder: false };
 
   const STATUS = {
     draft: ['Draft · hidden', 'Only you can see it while you set it up.'],
@@ -11,6 +11,14 @@
     paused: ['Paused · on a short break', 'The sale page stays up, but nobody can claim until you switch back to Live.'],
     closed: ['Closed · all done', 'The sale is over. The cause gets its summary email.']
   };
+  // Plans (nothing is charged yet: payments aren't switched on)
+  const PLANS = {
+    free: { name: 'Free', limit: 25, price: 'Free' },
+    plus: { name: 'Plus', limit: 100, price: '$14.99' },
+    pro: { name: 'Whole house', limit: 300, price: '$29.99' },
+    host: { name: 'Nonprofit-hosted', limit: null, price: 'Paid by the nonprofit' }
+  };
+  const planOf = sale => PLANS[sale && sale.plan] || PLANS.free;
   const say = (msg, err) => { S.msg = msg || ''; S.err = err || ''; };
   const slugify = t => (t || 'sale').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + Math.random().toString(36).slice(2, 6);
   const banner = () => (S.err ? `<p class="error" role="alert">${esc(S.err)}</p>` : '') + (S.msg ? `<p class="ok" role="status">${esc(S.msg)}</p>` : '');
@@ -46,11 +54,12 @@
 
   // ---------- data ----------
   async function loadSales() {
-    const [s, c] = await Promise.all([
+    const [s, c, fl] = await Promise.all([
       sb.from('sales').select('*').eq('seller_id', S.user.id).order('pickup_date', { ascending: false }),
-      sb.from('causes').select('id,name,venmo').order('name')
+      sb.from('causes').select('id,name,venmo').order('name'),
+      sb.from('seller_flags').select('founder').eq('user_id', S.user.id).maybeSingle()
     ]);
-    S.sales = s.data || []; S.causes = c.data || [];
+    S.sales = s.data || []; S.causes = c.data || []; S.founder = !!(fl.data && fl.data.founder);
     if (S.sale) S.sale = S.sales.find(x => x.id === S.sale.id) || null;
     if (!S.sale && S.sales.length) S.sale = S.sales[0];
   }
@@ -93,7 +102,9 @@
       </div>
       ${banner()}
       <div class="stats no-print">
-        <div><span class="small muted">Items listed</span><b>${S.items.filter(i => i.status !== 'hidden').length}</b></div>
+        <div><span class="small muted">Items listed</span><b>${S.items.length}${planOf(sale).limit ? `<span class="of"> of ${planOf(sale).limit}</span>` : ''}</b>
+          <span class="small">${S.founder ? 'Founder · always free' : esc(planOf(sale).name) + ' plan'}</span>
+          ${planOf(sale).limit ? `<span class="meter" aria-hidden="true"><i style="width:${Math.min(100, Math.round(S.items.length / planOf(sale).limit * 100))}%"></i></span>` : ''}</div>
         <div><span class="small muted">Claimed or sold</span><b>${gone.length}</b></div>
         <div><span class="small muted">Orders</span><b>${active.length}</b>${cashHeld > 0 ? `<span class="small">${money(cashHeld)} cash to pass along to ${esc(cause ? cause.name : 'the cause')}</span>` : ''}</div>
         <div style="background:var(--sage);color:var(--paper);border-color:var(--sage)"><span class="small" style="color:var(--mustard)">Pledged to the cause</span><b>${money(raised)}</b><span class="small">${money(paid)} from paid orders</span></div>
@@ -185,7 +196,7 @@
       <div class="row" style="align-items:center;gap:12px">
         <img src="/img/logo.jpg" alt="" width="52" height="52" style="flex:0 0 auto;border-radius:50%">
         <div style="flex:1 1 260px"><p style="margin:0;font-weight:800;font-size:18px">Snap & list with Salli</p>
-          <p class="small muted" style="margin:2px 0 0">Pick a bunch of photos at once, one item per photo (up to 50). Salli drafts each one while you wait, then you check them and add them.</p></div>
+          <p class="small muted" style="margin:2px 0 0">Pick a bunch of photos at once, one item per photo (up to 50). Salli drafts each one while you wait, then you check them and add them.${!S.founder && (S.sale.plan || 'free') === 'free' ? ' <strong>Part of the Plus and Whole house plans</strong>, free while we test.' : ''}</p></div>
         <label class="btn terra" style="flex:0 0 auto;cursor:pointer">${cards.length ? 'Add more photos' : 'Choose photos'}<input id="stackFiles" type="file" accept="image/*" multiple style="position:absolute;width:1px;height:1px;opacity:0"></label>
       </div>
       ${st.note ? `<p class="small" style="margin:10px 0 0;color:var(--terraDk)">${esc(st.note)}</p>` : ''}
@@ -357,6 +368,8 @@
         <div class="field"><label for="s-status">Status</label><select id="s-status">${Object.entries(STATUS).map(([v, [l]]) => `<option value="${v}" ${s.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
           <p class="small muted" style="margin:2px 0 0" id="statusHint">${esc(STATUS[s.status][1])}</p></div>
       </div>
+      <div class="field"><label for="s-plan">Plan</label><select id="s-plan">${Object.entries(PLANS).map(([k, p]) => `<option value="${k}" ${(s.plan || 'free') === k ? 'selected' : ''}>${esc(p.name)} · ${p.limit ? 'up to ' + p.limit + ' items' : 'no item limit'} · ${esc(p.price)}</option>`).join('')}</select>
+        <p class="small muted" style="margin:2px 0 0">${S.founder ? 'You’re the founder: every plan is free for you, always.' : 'Payments aren’t switched on yet, so every plan is free while we test.'} Plus and Whole house include 📸 Snap & list.</p></div>
       <div class="field"><label for="s-give">Your giving: <span id="giveOut">${s.give_pct}</span>% to the cause</label>
         <input id="s-give" type="range" min="20" max="100" step="5" value="${s.give_pct}" style="width:100%;accent-color:var(--sage)">
         <p class="small muted" style="margin:2px 0 0">Keep some, give some, or give it all. The minimum is 20%.</p></div>
@@ -390,7 +403,7 @@
     const v = id => f.querySelector(id).value;
     const row = { title: v('#s-title').trim(), description: v('#s-desc').trim(), town: v('#s-town').trim(), zip: v('#s-zip').trim(), kind: v('#s-kind'),
       shop_closes: v('#s-close'), pickup_date: v('#s-pick'), pickup_window: v('#s-win').trim(),
-      cause_id: v('#s-cause') || null, give_pct: Number(v('#s-give')), status: v('#s-status') };
+      cause_id: v('#s-cause') || null, give_pct: Number(v('#s-give')), status: v('#s-status'), plan: v('#s-plan') || 'free' };
     if (!/^\d{5}$/.test(row.zip)) { say('', 'Please enter a 5-digit zip code.'); return rerender(f); }
     if (row.shop_closes > row.pickup_date) { say('', 'The last day to claim should be on or before pickup day.'); return rerender(f); }
     if (row.cause_id === '__new') {

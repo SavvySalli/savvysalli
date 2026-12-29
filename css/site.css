@@ -100,3 +100,7 @@ footer.foot a{color:var(--mustard)}
 
 .scard input,.scard select,.scard textarea{width:100%;max-width:100%;box-sizing:border-box}
 .scard .row{flex-wrap:wrap}
+/* Plan meter */
+.stats .of{font-size:.55em;font-weight:700;color:var(--muted,#7a7264)}
+.meter{display:block;height:6px;border-radius:99px;background:var(--line,#e6dccb);margin-top:6px;overflow:hidden}
+.meter i{display:block;height:100%;background:var(--sage,#6e8b4e);border-radius:99px}
