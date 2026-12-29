@@ -11,7 +11,7 @@
     const s = await sb.from('sales').select('id,slug,title,description,town,kind,shop_closes,pickup_date,pickup_window,give_pct,status,causes(name,venmo)').eq('slug', slug).maybeSingle();
     if (s.error || !s.data) { main.innerHTML = '<div class="wrap" style="padding-block:48px"><h1>Sale not found</h1><p class="muted">This sale may have ended. <a href="/">See all yard sales</a>.</p></div>'; return false; }
     sale = s.data;
-    const it = await sb.from('items').select('id,title,brand,size,category,condition,description,price,photo_path,status').eq('sale_id', sale.id).order('sort').order('created_at');
+    const it = await sb.from('items').select('id,title,brand,size,category,condition,description,price,photo_path,status').eq('sale_id', sale.id).not('status', 'in', '(pending,hidden)').order('sort').order('created_at');
     items = it.data || [];
     bag = bag.filter(id => items.some(i => i.id === id && i.status === 'available'));
     document.title = sale.title + ' · Savvy Salli';
