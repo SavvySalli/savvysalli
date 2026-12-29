@@ -21,4 +21,18 @@
   };
 
   window.SS = { esc, money, fmtDate, monthOf, dayOf, todayISO, photoUrl, MON };
+
+  // Signed-in sellers see "My sales" in the header on every page
+  SS.session = sb.auth.getSession().then(({ data }) => {
+    const user = data && data.session ? data.session.user : null;
+    if (user && !location.pathname.startsWith('/seller')) {
+      const nav = document.querySelector('header.top .nav');
+      if (nav) {
+        let link = nav.querySelector('a[href="/seller"]');
+        if (!link) { link = document.createElement('a'); link.href = '/seller'; link.className = 'btn ghost'; nav.appendChild(link); }
+        link.textContent = 'My sales'; link.setAttribute('aria-label', 'My sales (signed in as ' + user.email + ')');
+      }
+    }
+    return user;
+  }).catch(() => null);
 })();

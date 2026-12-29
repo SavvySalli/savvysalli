@@ -1,5 +1,23 @@
 // Front page: load live sales and show them on the calendar
 (async function () {
+  // Welcome back: show a signed-in seller their own sales right away
+  SS.session.then(async user => {
+    if (!user) return;
+    const { data } = await sb.from('sales').select('slug,title,pickup_date,status').eq('seller_id', user.id)
+      .neq('status', 'closed').order('pickup_date');
+    const mine = data || [];
+    const label = { draft: 'Draft · hidden', live: 'Live · taking claims', paused: 'Paused', closed: 'Closed' };
+    const strip = document.createElement('section');
+    strip.className = 'wrap mine'; strip.setAttribute('aria-label', 'Your sales');
+    strip.innerHTML = mine.length
+      ? `<div class="minebox"><div class="minetxt"><p class="mineh">Welcome back! You’re hosting ${mine.length === 1 ? 'a yard sale' : mine.length + ' yard sales'}.</p>
+          <ul>${mine.map(s => `<li><a href="/sale/?s=${encodeURIComponent(s.slug)}">${SS.esc(s.title)}</a> · ${SS.fmtDate(s.pickup_date)} · <span class="pill ${s.status}">${label[s.status] || s.status}</span></li>`).join('')}</ul></div>
+          <a class="btn" href="/seller" style="flex:0 0 auto">Go to my dashboard</a></div>`
+      : `<div class="minebox"><div class="minetxt"><p class="mineh">Welcome back! You’re signed in.</p><p class="small" style="margin:0">Ready to clear some space? Salli will help you set up your first sale.</p></div>
+          <a class="btn terra" href="/seller" style="flex:0 0 auto">Start my sale</a></div>`;
+    const mainEl = document.querySelector('main'); if (mainEl) mainEl.prepend(strip);
+  });
+
   const { esc, fmtDate, monthOf, dayOf, todayISO, MON } = SS;
   const area = SS_CONFIG.area;
   const box = document.getElementById('sales');

@@ -104,3 +104,12 @@ footer.foot a{color:var(--mustard)}
 .stats .of{font-size:.55em;font-weight:700;color:var(--muted,#7a7264)}
 .meter{display:block;height:6px;border-radius:99px;background:var(--line,#e6dccb);margin-top:6px;overflow:hidden}
 .meter i{display:block;height:100%;background:var(--sage,#6e8b4e);border-radius:99px}
+/* Welcome back strip (home page, signed in) */
+.mine{padding-top:18px}
+.minebox{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:14px;background:var(--paper,#fffdf8);border:2px solid var(--sage,#6e8b4e);border-radius:18px;padding:14px 18px}
+.minetxt{flex:1 1 320px}
+.mineh{margin:0 0 4px;font:700 20px/1.2 Fredoka,sans-serif}
+.minebox ul{margin:0;padding-left:18px}
+.pill{display:inline-block;font-size:12px;font-weight:800;padding:1px 8px;border-radius:99px;background:var(--line,#e6dccb)}
+.pill.live{background:var(--sage,#6e8b4e);color:#fff}
+.pill.paused{background:var(--mustard,#f2d98c)}
