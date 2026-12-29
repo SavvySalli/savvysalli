@@ -4,7 +4,7 @@
   "description": "Declutter with Salli. Help a local cause.",
   "start_url": "/",
   "scope": "/",
-  "display": "standalone",
+  "display": "browser",
   "background_color": "#F1E5CB",
   "theme_color": "#6E8B4E",
   "icons": [

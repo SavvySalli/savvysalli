@@ -29,9 +29,16 @@
     main.innerHTML = `<div style="max-width:460px;margin:20px auto">
       <div class="note" style="padding:32px;border-radius:24px">
         <h1 style="font-size:32px;margin-bottom:6px">Log in to your sales</h1>
-        <p class="muted" style="margin:0 0 20px">No password needed. Salli emails you a sign-in link.</p>
+        <p class="muted" style="margin:0 0 20px">No password needed. Salli emails you a sign-in code and link.</p>
         ${banner()}
-        ${sent ? `<p class="ok">Check your email for a sign-in link from Savvy Salli. Open it on this device.</p>` : `
+        ${sent ? `<p class="ok" style="margin-bottom:14px">Check your email for a message from Savvy Salli sent to <strong>${esc(sent)}</strong>.</p>
+        <form id="codeForm">
+          <div class="field"><label for="code">Type the code from the email</label>
+            <input id="code" type="text" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]*" maxlength="10" required placeholder="123456" style="font-size:24px;letter-spacing:6px;text-align:center"></div>
+          <button class="btn big" style="width:100%" type="submit">Log in</button>
+        </form>
+        <p class="small muted" style="margin:14px 0 0">Or tap the link in the email. The code works in any browser or app, even if the link opens somewhere else.</p>
+        <p class="small" style="margin:10px 0 0"><button type="button" class="linkbtn" id="otherEmail">Use a different email</button></p>` : `
         <form id="loginForm">
           <div class="field"><label for="em">Email</label><input id="em" type="email" autocomplete="email" required></div>
           <button class="btn big" style="width:100%" type="submit">Email me a sign-in link</button>
@@ -45,8 +52,17 @@
     const f = e.target;
     if (f.id === 'loginForm') {
       const email = f.querySelector('#em').value.trim();
+      const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Sending…';
       const { error } = await sb.auth.signInWithOtp({ email, options: { emailRedirectTo: location.origin + '/seller' } });
-      if (error) { say('', error.message); renderLogin(false); } else { say(''); renderLogin(true); }
+      if (error) { say('', /rate|seconds/i.test(error.message) ? 'Salli just sent you an email. Please wait a minute before asking for another.' : error.message); renderLogin(false); }
+      else { say(''); S.loginEmail = email; renderLogin(email); setTimeout(() => { const c = document.getElementById('code'); if (c) c.focus(); }, 50); }
+    }
+    if (f.id === 'codeForm') {
+      const token = f.querySelector('#code').value.replace(/\D/g, '');
+      const btn = f.querySelector('button'); btn.disabled = true; btn.textContent = 'Checking…';
+      const { error } = await sb.auth.verifyOtp({ email: S.loginEmail, token, type: 'email' });
+      if (error) { say('', 'That code didn’t work. It may have expired, so check for the newest email, or ask for a new one.'); renderLogin(S.loginEmail); }
+      // on success, the sign-in listener opens the dashboard
     }
     if (f.id === 'saleForm') await saveSale(f);
     if (f.id === 'itemForm') await saveItem(f);
@@ -583,6 +599,7 @@ ${editing ? `        <div class="salli-box">
 
   main.addEventListener('click', async e => {
     if (e.target.id === 'logout') { await sb.auth.signOut(); return; }
+    if (e.target.id === 'otherEmail') { say(''); return renderLogin(false); }
     const t = e.target;
     const tab = t.closest('[data-tab]'); if (tab) { S.tab = tab.dataset.tab; say(''); return render(); }
     if (t.id === 'addBtn') { S.adding = !S.adding; S.editItem = null; S.up = {}; say(''); return render(); }
