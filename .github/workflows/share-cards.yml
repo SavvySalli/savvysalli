@@ -26,7 +26,8 @@ jobs:
       - run: python3 scripts/make_cards.py
       - name: Save new or changed cards
         run: |
-          git add -A s img/share.jpg
+          git add -A img/share.jpg
+          git add -A s 2>/dev/null || true   # no public sales yet means no s/ folder
           if git diff --cached --quiet; then echo "No changes"; exit 0; fi
           git -c user.name="Savvy Salli cards" -c user.email="askSavvysalli@gmail.com" commit -m "Update share cards"
           git pull --rebase --quiet origin main
