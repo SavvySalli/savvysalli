@@ -476,7 +476,8 @@ ${editing ? `        <div class="salli-box">
     if (res.error) { say('', res.error.message); return rerender(f); }
     S.sale = res.data; S.editing = false; S.tab = 'items';
     if (row.status === 'live' && !wasLive) S.shareOpen = 'new';
-    say(row.status === 'live' ? 'Saved. Your sale is live!' : 'Saved. Set the status to Live when you’re ready to share it.');
+    say({ live: 'Saved. Your sale is live!', paused: 'Saved. Your sale is paused: the page stays up, but no new claims.', closed: 'Saved. Your sale is closed.' }[row.status]
+      || 'Saved. It’s a Draft, hidden until you set the status to Live.');
     await refresh();
   }
   // With the form given, show the problem above it and keep what was typed
@@ -678,7 +679,7 @@ ${editing ? `        <div class="salli-box">
   // ---------- start ----------
   async function start(session) {
     S.user = session ? session.user : null;
-    if (!S.user) { S.sale = null; return renderLogin(false); }
+    if (!S.user) { S.sale = null; S.shareOpen = false; S.stack = null; say(''); return renderLogin(false); }
     say(''); await refresh();
   }
   sb.auth.onAuthStateChange((_event, session) => { if ((session && session.user && session.user.id) !== (S.user && S.user.id)) start(session); });
