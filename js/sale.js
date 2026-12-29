@@ -42,7 +42,7 @@
         <div class="row" style="gap:8px;margin-bottom:12px">
           <span class="badge ${virtual ? 'virtual' : 'driveway'}" style="flex:0 0 auto">${virtual ? 'Virtual · pickup window' : 'Driveway sale'}</span>
           <span class="badge cond" style="flex:0 0 auto">${esc(sale.town)}, MA</span>
-          ${open() ? '' : '<span class="badge" style="flex:0 0 auto;background:var(--ink);color:var(--paper)">Claims closed</span>'}
+          ${sale.status === 'paused' ? '<span class="badge paused" style="flex:0 0 auto">On a short break</span>' : open() ? '' : '<span class="badge" style="flex:0 0 auto;background:var(--ink);color:var(--paper)">Claims closed</span>'}
         </div>
         <h1 style="font-size:clamp(34px,4.6vw,50px);margin-bottom:10px">${esc(sale.title)}</h1>
         ${sale.description ? `<p class="muted" style="font-size:19px;max-width:620px;margin:0 0 16px">${esc(sale.description)}</p>` : ''}
@@ -96,7 +96,7 @@
           ${venmo && done.pay !== 'cash' ? `<a class="btn" href="https://venmo.com/u/${encodeURIComponent(venmo.replace(/^@/, ''))}" target="_blank" rel="noopener">Open Venmo</a>` : ''}
           <p class="small muted" style="margin:12px 0 0">We emailed you a receipt with a link to cancel if you change your mind before paying. Questions? Email ${esc(SS_CONFIG.shopEmail)}.</p>
         </div>`
-      : !bagItems.length ? `<p class="muted" style="margin:0">${open() ? 'Nothing yet. Tap <strong>Claim it</strong> on anything you like, and Salli will hold it for you.' : 'This sale isn’t taking claims right now.'}</p>`
+      : !bagItems.length ? `<p class="muted" style="margin:0">${open() ? 'Nothing yet. Tap <strong>Claim it</strong> on anything you like, and Salli will hold it for you.' : (sale.status === 'paused' ? 'The seller is taking a short break, so claims are paused. Check back soon!' : 'This sale isn’t taking claims right now.')}</p>`
       : `
         <ul style="margin:12px 0 14px;padding:0;list-style:none;display:flex;flex-direction:column;gap:8px">
           ${bagItems.map(i => `<li class="line">${i.photo_path ? `<img src="${esc(photoUrl(i.photo_path))}" alt="">` : ''}<span style="flex:1;font-weight:700">${esc(i.title)} <span class="muted" style="font-weight:400">· ${esc(i.size || '')}</span></span><strong>${money(i.price)}</strong></li>`).join('')}

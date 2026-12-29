@@ -80,3 +80,8 @@ footer.foot a{color:var(--mustard)}
 .claim.cancelled{opacity:.6;border-style:dashed}
 .tag-pay{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border-radius:999px;background:var(--sky);color:var(--skyInk);margin-left:6px}
 .tag-pay.cash{background:var(--mustard);color:var(--mustardInk)}
+/* Seller welcome + new cause */
+.welcome{background:var(--paper,#fffdf8);border:2px dashed var(--sage,#6e8b4e);border-radius:18px;padding:16px 18px;margin:0 0 18px}
+.newcause{background:var(--cream,#f6efe0);border:1px solid var(--line,#e6dccb);border-radius:14px;padding:14px;margin:0 0 14px}
+.linkbtn{background:none;border:0;padding:0;font:inherit;font-weight:800;color:var(--terraDk,#9a4a2e);text-decoration:underline;cursor:pointer}
+.badge.paused{background:var(--mustard,#f2d98c);color:var(--mustardInk,#5c4a12)}

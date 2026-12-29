@@ -5,6 +5,12 @@
   const acct = document.getElementById('acct');
   const S = { user: null, sales: [], causes: [], sale: null, items: [], claims: [], tab: 'items', msg: '', err: '', armed: null, adding: false, editing: false, up: {} };
 
+  const STATUS = {
+    draft: ['Draft · hidden', 'Only you can see it while you set it up.'],
+    live: ['Live · taking claims', 'On the calendar, and anyone can claim items.'],
+    paused: ['Paused · on a short break', 'The sale page stays up, but nobody can claim until you switch back to Live.'],
+    closed: ['Closed · all done', 'The sale is over. The cause gets its summary email.']
+  };
   const say = (msg, err) => { S.msg = msg || ''; S.err = err || ''; };
   const slugify = t => (t || 'sale').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) + '-' + Math.random().toString(36).slice(2, 6);
   const banner = () => (S.err ? `<p class="error" role="alert">${esc(S.err)}</p>` : '') + (S.msg ? `<p class="ok" role="status">${esc(S.msg)}</p>` : '');
@@ -36,7 +42,6 @@
     }
     if (f.id === 'saleForm') await saveSale(f);
     if (f.id === 'itemForm') await addItem(f);
-    if (f.id === 'causeForm') await addCause(f);
   });
 
   // ---------- data ----------
@@ -81,7 +86,7 @@
           <p class="muted" style="margin:4px 0 0">Shop through ${fmtDate(sale.shop_closes)} · Pickup ${fmtDate(sale.pickup_date)}, ${esc(sale.pickup_window)} · ${sale.give_pct}% to ${esc(cause ? cause.name : 'a cause')}</p>
         </div>
         <div class="row no-print" style="flex:0 1 auto;gap:10px;flex-wrap:wrap">
-          <span class="btn" style="flex:0 0 auto;cursor:default;background:${sale.status === 'live' ? 'var(--sage)' : 'var(--terraDk)'};border-color:transparent">${{ live: 'Live · taking claims', draft: 'Draft · not public', paused: 'Paused', closed: 'Closed' }[sale.status]}</span>
+          <span class="btn" style="flex:0 0 auto;cursor:default;background:${sale.status === 'live' ? 'var(--sage)' : 'var(--terraDk)'};border-color:transparent">${(STATUS[sale.status] || [sale.status])[0]}</span>
           <a class="btn ghost" style="flex:0 0 auto" href="/sale/?s=${encodeURIComponent(sale.slug)}" target="_blank" rel="noopener">View sale page</a>
           <button type="button" class="btn ghost" id="newSale" style="flex:0 0 auto">+ New sale</button>
         </div>
@@ -176,7 +181,11 @@
   function saleFormHTML(sale) {
     const s = sale || { title: '', description: '', town: 'Melrose', zip: '02176', kind: 'virtual', shop_closes: '', pickup_date: '', pickup_window: '10am–1pm', cause_id: (S.causes[0] || {}).id, give_pct: 100, status: 'draft' };
     return `<form id="saleForm" class="note" style="max-width:720px;padding:24px">
-      ${sale ? '' : '<h1 style="font-size:30px;margin-bottom:12px">Start a yard sale</h1>'}
+      ${sale ? '' : `${S.sales.length ? '' : `<div class="welcome">
+        <p style="margin:0;font:700 22px/1.2 Fredoka,sans-serif">Welcome to Savvy Salli! 👋</p>
+        <p style="margin:6px 0 0">Let’s set up your first yard sale. It takes about two minutes, and it stays hidden (Draft) until you’re ready.</p>
+        <p class="small" style="margin:8px 0 0">Signed in as <strong>${esc(S.user.email)}</strong>. Not you? <button type="button" class="linkbtn" id="logout">Log out</button> · Just looking? <a href="/">See all yard sales</a></p>
+      </div>`}<h1 style="font-size:30px;margin-bottom:12px">Start a yard sale</h1>`}
       <div class="field"><label for="s-title">Sale name</label><input id="s-title" type="text" value="${esc(s.title)}" required placeholder="e.g. Spring closet clean-out"></div>
       <div class="field"><label for="s-desc">Short description</label><textarea id="s-desc">${esc(s.description || '')}</textarea></div>
       <div class="row">
@@ -191,11 +200,20 @@
       </div>
       <p class="small muted" style="margin:0 0 14px">Your pickup address is never shown on the site. Email it to buyers from the Claims tab before pickup day.</p>
       <div class="row" style="align-items:flex-end">
-        <div class="field"><label for="s-cause">Cause</label><select id="s-cause">${S.causes.map(c => `<option value="${c.id}" ${c.id === s.cause_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+        <div class="field"><label for="s-cause">Cause</label><select id="s-cause">${S.causes.map(c => `<option value="${c.id}" ${c.id === s.cause_id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}<option value="__new" ${S.causes.length ? '' : 'selected'}>+ Add a new cause…</option></select></div>
+        <div id="newCause" class="newcause" style="flex:1 1 100%;display:none">
+          <p style="margin:0 0 8px;font-weight:800">Your new cause</p>
+          <div class="row">
+            <div class="field"><label for="n-name">Cause name</label><input id="n-name" type="text" maxlength="80" placeholder="e.g. Melrose Youth Hockey"></div>
+            <div class="field"><label for="n-venmo">Their Venmo (optional)</label><input id="n-venmo" type="text" placeholder="@their-handle"></div>
+          </div>
+          <p class="small muted" style="margin:0">Buyers pay the cause directly. With no Venmo, buyers pay cash at pickup and you pass it along.</p>
+        </div>
         <div class="field"><label for="s-cname">Cause contact name (optional)</label><input id="s-cname" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Jen Smith"></div>
         <div class="field"><label for="s-cemail">Cause contact email (optional)</label><input id="s-cemail" type="email" autocomplete="off" placeholder="name@their-org.org">
           <p class="small muted" style="margin:2px 0 0" id="cemailHint">Private. They get one email when the sale goes live and a summary after.</p></div>
-        <div class="field"><label for="s-status">Status</label><select id="s-status">${[['draft', 'Draft · not public'], ['live', 'Live · taking claims'], ['paused', 'Paused'], ['closed', 'Closed']].map(([v, l]) => `<option value="${v}" ${s.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select></div>
+        <div class="field"><label for="s-status">Status</label><select id="s-status">${Object.entries(STATUS).map(([v, [l]]) => `<option value="${v}" ${s.status === v ? 'selected' : ''}>${l}</option>`).join('')}</select>
+          <p class="small muted" style="margin:2px 0 0" id="statusHint">${esc(STATUS[s.status][1])}</p></div>
       </div>
       <div class="field"><label for="s-give">Your giving: <span id="giveOut">${s.give_pct}</span>% to the cause</label>
         <input id="s-give" type="range" min="20" max="100" step="5" value="${s.give_pct}" style="width:100%;accent-color:var(--sage)">
@@ -203,25 +221,21 @@
       <div class="row" style="gap:10px"><button class="btn" type="submit" style="flex:0 0 auto">${sale ? 'Save changes' : 'Create my sale'}</button>
       ${!sale && S.sales.length ? '<button type="button" class="btn ghost" id="cancelNew" style="flex:0 0 auto">Cancel</button>' : ''}</div>
     </form>
-    <form id="causeForm" class="note" style="max-width:720px;margin-top:16px">
-      <p style="margin:0 0 10px;font-weight:800">Cause not listed? Add it.</p>
-      <div class="row" style="align-items:flex-end">
-        <div class="field"><label for="c-name">Cause name</label><input id="c-name" type="text" required></div>
-        <div class="field"><label for="c-venmo">Their Venmo (optional)</label><input id="c-venmo" type="text" placeholder="@their-handle"></div>
-        <div class="field"><label for="c-cname">Contact name (optional)</label><input id="c-cname" type="text" autocomplete="off" maxlength="80" placeholder="e.g. Jen Smith"></div>
-        <div class="field"><label for="c-email">Contact email (optional, private)</label><input id="c-email" type="email" autocomplete="off" placeholder="name@their-org.org"></div>
-        <div class="field" style="flex:0 0 auto"><button class="btn ghost" type="submit">Add cause</button></div>
-      </div>
-    </form>`;
+`;
   }
   function renderSaleForm(sale) { main.innerHTML = banner() + saleFormHTML(sale); wireGive(); }
   function wireGive() {
     const g = document.getElementById('s-give'); if (g) g.addEventListener('input', () => { document.getElementById('giveOut').textContent = g.value; });
     const c = document.getElementById('s-cause'); if (c) { c.addEventListener('change', showContactHint); showContactHint(); }
+    const st = document.getElementById('s-status'), sh = document.getElementById('statusHint');
+    if (st && sh) st.addEventListener('change', () => { sh.textContent = (STATUS[st.value] || ['', ''])[1]; });
   }
   async function showContactHint() {
     const c = document.getElementById('s-cause'), h = document.getElementById('cemailHint');
+    const nc = document.getElementById('newCause');
+    if (nc && c) { nc.style.display = c.value === '__new' ? '' : 'none'; if (c.value === '__new') { const n = document.getElementById('n-name'); if (n && document.activeElement === c) n.focus(); } }
     if (!c || !h || !c.value) return;
+    if (c.value === '__new') { h.textContent = 'Private, never shown on the site. They get one email when the sale goes live and a summary after.'; return; }
     const { data } = await sb.rpc('cause_contact_hint', { p_cause: c.value });
     if (document.getElementById('s-cause') !== c) return;
     h.textContent = data
@@ -235,34 +249,39 @@
     const row = { title: v('#s-title').trim(), description: v('#s-desc').trim(), town: v('#s-town').trim(), zip: v('#s-zip').trim(), kind: v('#s-kind'),
       shop_closes: v('#s-close'), pickup_date: v('#s-pick'), pickup_window: v('#s-win').trim(),
       cause_id: v('#s-cause') || null, give_pct: Number(v('#s-give')), status: v('#s-status') };
-    if (!/^\d{5}$/.test(row.zip)) { say('', 'Please enter a 5-digit zip code.'); return rerender(); }
-    if (row.shop_closes > row.pickup_date) { say('', 'The last day to claim should be on or before pickup day.'); return rerender(); }
+    if (!/^\d{5}$/.test(row.zip)) { say('', 'Please enter a 5-digit zip code.'); return rerender(f); }
+    if (row.shop_closes > row.pickup_date) { say('', 'The last day to claim should be on or before pickup day.'); return rerender(f); }
+    if (row.cause_id === '__new') {
+      const name = v('#n-name').trim(), venmo = v('#n-venmo').trim();
+      if (!name) { say('', 'Please give your new cause a name.'); return rerender(f); }
+      const nc = await sb.from('causes').insert({ name, venmo: venmo ? (venmo.startsWith('@') ? venmo : '@' + venmo) : null, created_by: S.user.id }).select('id').single();
+      if (nc.error) { say('', nc.error.message); return rerender(f); }
+      row.cause_id = nc.data.id;
+      S.causes.push({ id: nc.data.id, name, venmo });
+    }
     const cemail = v('#s-cemail').trim(), cname = v('#s-cname').trim();
     if ((cemail || cname) && row.cause_id) {
       const ce = await sb.rpc('set_cause_contact', { p_cause: row.cause_id, p_email: cemail || null, p_name: cname || null });
-      if (ce.error) { say('', ce.error.message); return rerender(); }
+      if (ce.error) { say('', ce.error.message); return rerender(f); }
     }
     let res;
     if (S.sale && S.editing !== 'new') res = await sb.from('sales').update(row).eq('id', S.sale.id).select().single();
     else res = await sb.from('sales').insert({ ...row, slug: slugify(row.title), seller_id: S.user.id }).select().single();
-    if (res.error) { say('', res.error.message); return rerender(); }
+    if (res.error) { say('', res.error.message); return rerender(f); }
     S.sale = res.data; S.editing = false; S.tab = 'items';
     say(row.status === 'live' ? 'Saved. Your sale is live!' : 'Saved. Set the status to Live when you’re ready to share it.');
     await refresh();
   }
-  function rerender() { if (!S.sale || S.editing === 'new') renderSaleForm(null); else render(); }
-
-  async function addCause(f) {
-    const name = f.querySelector('#c-name').value.trim(), venmo = f.querySelector('#c-venmo').value.trim();
-    const email = f.querySelector('#c-email').value.trim(), cname = f.querySelector('#c-cname').value.trim();
-    const { data, error } = await sb.from('causes').insert({ name, venmo: venmo || null, created_by: S.user.id }).select('id').single();
-    if (error) say('', error.message);
-    else {
-      let note = '';
-      if (email) { const ce = await sb.rpc('set_cause_contact', { p_cause: data.id, p_email: email, p_name: cname || null }); note = ce.error ? ' (Email not saved: ' + ce.error.message + ')' : ' Contact email saved.'; }
-      say('Added ' + name + '.' + note + ' Pick it in the Cause list.');
+  // With the form given, show the problem above it and keep what was typed
+  function rerender(f) {
+    if (f && f.isConnected) {
+      let e = main.querySelector('p.error');
+      if (!e) { e = document.createElement('p'); e.className = 'error'; e.setAttribute('role', 'alert'); main.prepend(e); }
+      e.textContent = S.err; S.err = '';
+      e.scrollIntoView({ block: 'center', behavior: 'smooth' });
+      return;
     }
-    await loadSales(); rerender();
+    if (!S.sale || S.editing === 'new') renderSaleForm(null); else render();
   }
 
   // ---------- photos: shrink and strip hidden data (like GPS location) before upload ----------
@@ -361,6 +380,7 @@
   }
 
   main.addEventListener('click', async e => {
+    if (e.target.id === 'logout') { await sb.auth.signOut(); return; }
     const t = e.target;
     const tab = t.closest('[data-tab]'); if (tab) { S.tab = tab.dataset.tab; say(''); return render(); }
     if (t.id === 'addBtn') { S.adding = !S.adding; S.up = {}; say(''); return render(); }

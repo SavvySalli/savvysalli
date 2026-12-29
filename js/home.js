@@ -10,7 +10,7 @@
 
   const { data, error } = await sb.from('sales')
     .select('slug,title,town,zip,kind,shop_closes,pickup_date,pickup_window,give_pct,status,causes(name),items(count)')
-    .eq('status', 'live')
+    .in('status', ['live', 'paused'])
     .gte('pickup_date', todayISO())
     .order('pickup_date');
   if (error) { box.innerHTML = '<p class="error">Salli couldn’t load sales right now. Please refresh in a moment.</p>'; return; }
@@ -38,7 +38,7 @@
       return `<article class="sale">
         <div class="hd" style="background:${virtual ? 'var(--sky)' : 'var(--mustard)'}">
           <div class="date"><small>${monthOf(s.pickup_date)}</small><b>${dayOf(s.pickup_date)}</b></div>
-          <div><span class="badge ${virtual ? 'virtual' : 'driveway'}">${virtual ? 'Virtual · pickup window' : 'Driveway sale'}</span>
+          <div><span class="badge ${virtual ? 'virtual' : 'driveway'}">${virtual ? 'Virtual · pickup window' : 'Driveway sale'}</span>${s.status === 'paused' ? ' <span class="badge paused">On a short break</span>' : ''}
           <div style="font-weight:700;font-size:15px;margin-top:4px">${esc(s.town)}, MA</div></div>
         </div>
         <div class="bd">
