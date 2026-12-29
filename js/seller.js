@@ -80,12 +80,14 @@
     if (!S.sale && S.sales.length) S.sale = S.sales[0];
   }
   async function loadSaleDetail() {
-    if (!S.sale) { S.items = []; S.claims = []; return; }
-    const [i, c] = await Promise.all([
+    if (!S.sale) { S.items = []; S.claims = []; S.invite = null; S.contribs = []; return; }
+    const [i, c, v, k] = await Promise.all([
       sb.from('items').select('*').eq('sale_id', S.sale.id).order('sort').order('created_at'),
-      sb.from('claims').select('id,sale_id,order_code,buyer_first_name,buyer_email,total,paid,picked_up,created_at,pay_method,status,cancelled_at,cancelled_by,items_snapshot, claim_items(item_id, items(title,size,price))').eq('sale_id', S.sale.id).order('created_at')
+      sb.from('claims').select('id,sale_id,order_code,buyer_first_name,buyer_email,total,paid,picked_up,created_at,pay_method,status,cancelled_at,cancelled_by,items_snapshot, claim_items(item_id, items(title,size,price,contributor_id))').eq('sale_id', S.sale.id).order('created_at'),
+      sb.from('sale_invites').select('sale_id,token,open').eq('sale_id', S.sale.id).maybeSingle(),
+      sb.from('contributors').select('id,first_name,email,created_at').eq('sale_id', S.sale.id).order('created_at')
     ]);
-    S.items = i.data || []; S.claims = c.data || [];
+    S.items = i.data || []; S.claims = c.data || []; S.invite = v.data || null; S.contribs = k.data || [];
   }
   async function refresh() { await loadSales(); await loadSaleDetail(); render(); }
 
@@ -125,7 +127,7 @@
         <div id="shareInner"><p class="small muted">Getting your link…</p></div>
       </div>` : ''}
       <div class="stats no-print">
-        <div><span class="small muted">Items listed</span><b>${S.items.length}${planOf(sale).limit ? `<span class="of"> of ${planOf(sale).limit}</span>` : ''}</b>
+        <div><span class="small muted">Items listed</span><b>${S.items.filter(i => i.status !== 'pending').length}${planOf(sale).limit ? `<span class="of"> of ${planOf(sale).limit}</span>` : ''}</b>
           <span class="small">${S.founder ? 'Founder · always free' : esc(planOf(sale).name) + ' plan'}</span>
           ${planOf(sale).limit ? `<span class="meter" aria-hidden="true"><i style="width:${Math.min(100, Math.round(S.items.length / planOf(sale).limit * 100))}%"></i></span>` : ''}</div>
         <div><span class="small muted">Claimed or sold</span><b>${gone.length}</b></div>
@@ -133,7 +135,7 @@
         <div style="background:var(--sage);color:var(--paper);border-color:var(--sage)"><span class="small" style="color:var(--mustard)">Pledged to the cause</span><b>${money(raised)}</b><span class="small">${money(paid)} from paid orders</span></div>
       </div>
       <div class="tabs no-print" role="tablist">${tab('items', 'Items')}${tab('claims', 'Claims & pickup')}${tab('settings', 'Sale settings')}</div>
-      <div id="tabBody">${S.tab === 'items' ? itemsTab() : S.tab === 'claims' ? claimsTab() : saleFormHTML(sale)}</div>`;
+      <div id="tabBody">${S.tab === 'items' ? itemsTab() : S.tab === 'claims' ? claimsTab() : saleFormHTML(sale) + contribHTML()}</div>`;
     if (S.tab === 'settings') wireGive();
     afterRender();
   }
@@ -157,12 +159,25 @@
         </div></div>`;
   }
 
+  const addedBy = id => { const c = (S.contribs || []).find(x => x.id === id); return c ? c.first_name : ''; };
+
+  function pendingRowHTML(i) {
+    if (S.editItem === i.id) return itemFormHTML(i);
+    return `<div class="irow pending">
+        ${i.photo_path ? `<img src="${esc(photoUrl(i.photo_path))}" alt="">` : '<span class="noimg"></span>'}
+        <div class="t"><strong>${esc(i.title)}</strong> · ${money(i.price)}<br><span class="small muted">Added by <strong>${esc(addedBy(i.contributor_id) || 'a helper')}</strong>${[i.brand, i.size, i.condition].filter(Boolean).length ? ' · ' + esc([i.brand, i.size, i.condition].filter(Boolean).join(' · ')) : ''}</span></div>
+        <button type="button" class="btn" data-approve="${i.id}" style="flex:0 0 auto">Approve</button>
+        <button type="button" class="btn ghost" data-edit="${i.id}" style="flex:0 0 auto" aria-label="Edit ${esc(i.title)}">Edit</button>
+        <button type="button" class="btn ghost" data-del="${i.id}" style="flex:0 0 auto;color:var(--terraDk);border-color:var(--line2)">${S.armed === i.id ? 'Tap again to remove' : 'Remove'}</button>
+      </div>`;
+  }
+
   function itemRowHTML(i) {
     if (S.editItem === i.id) return itemFormHTML(i);
     return `
       <div class="irow" style="${i.status === 'hidden' ? 'opacity:.6' : ''}">
         ${i.photo_path ? `<img src="${esc(photoUrl(i.photo_path))}" alt="">` : '<span class="noimg"></span>'}
-        <div class="t"><strong>${esc(i.title)}</strong><br><span class="small muted">${esc([i.brand, i.size, i.condition].filter(Boolean).join(' · '))}</span></div>
+        <div class="t"><strong>${esc(i.title)}</strong><br><span class="small muted">${esc([i.brand, i.size, i.condition].filter(Boolean).join(' · '))}${i.contributor_id ? ` · by ${esc(addedBy(i.contributor_id) || 'a helper')}` : ''}</span></div>
         <label style="display:flex;align-items:center;gap:6px;margin:0">Price $<input type="text" inputmode="decimal" value="${esc(i.price)}" data-price="${i.id}" aria-label="Price for ${esc(i.title)}"></label>
         <label style="display:flex;align-items:center;gap:6px;margin:0">Status
           <select data-status="${i.id}" aria-label="Status for ${esc(i.title)}">${['available', 'claimed', 'sold', 'hidden'].map(s => `<option value="${s}" ${i.status === s ? 'selected' : ''}>${s[0].toUpperCase() + s.slice(1)}</option>`).join('')}</select></label>
@@ -223,13 +238,20 @@ ${editing ? `        <div class="salli-box">
   function afterRender() { if (S.shareOpen) fillShare(); }
 
   function itemsTab() {
-    const rows = S.items.map(itemRowHTML).join('');
+    const waiting = S.items.filter(i => i.status === 'pending');
+    const rows = S.items.filter(i => i.status !== 'pending').map(itemRowHTML).join('');
     return `
       <div class="row" style="align-items:center;justify-content:space-between;margin-bottom:14px;gap:10px">
         <p class="muted" style="flex:1 1 300px;margin:0">Change a price (it saves when you leave the box), mark something sold, or tap <strong>Edit</strong> to change anything, photo included.</p>
         <button type="button" class="btn" id="stackBtn" style="flex:0 0 auto">${S.stack ? 'Close Snap with Salli' : '📸 Snap with Salli'}</button>
         <button type="button" class="btn terra" id="addBtn" style="flex:0 0 auto">${S.adding ? 'Close' : '+ Add manually'}</button>
       </div>
+      ${waiting.length ? `<div class="pendingbox">
+        <div class="row" style="align-items:center;gap:10px;margin-bottom:8px">
+          <h2 style="flex:1 1 240px;font-size:22px;margin:0">Waiting for your OK (${waiting.length})</h2>
+          <button type="button" class="btn" id="approveAll" style="flex:0 0 auto">Approve all ${waiting.length}</button></div>
+        <p class="small muted" style="margin:0 0 10px">Your helpers added these. They’re hidden from shoppers until you approve them. Check the photos for anything private (names, school logos, family pictures).</p>
+        ${waiting.map(pendingRowHTML).join('')}</div>` : ''}
       ${S.stack ? `<div id="stack">${stackHTML()}</div>` : ''}
       ${S.adding ? itemFormHTML(null) : ''}
       <div id="itemList">${rows || '<p class="muted">No items yet. Add your first one!</p>'}</div>`;
@@ -294,7 +316,7 @@ ${editing ? `        <div class="salli-box">
   async function redrawItems() {
     await loadSaleDetail();
     const box = document.getElementById('itemList');
-    if (box) box.innerHTML = S.items.map(itemRowHTML).join('') || '<p class="muted">No items yet. Add your first one!</p>';
+    if (box) box.innerHTML = S.items.filter(i => i.status !== 'pending').map(itemRowHTML).join('') || '<p class="muted">No items yet. Add your first one!</p>';
   }
 
   function addStackFiles(files) {
@@ -373,12 +395,35 @@ ${editing ? `        <div class="salli-box">
           <label style="flex:0 0 auto;display:flex;gap:8px;align-items:center;margin:0"><input type="checkbox" data-pick="${c.id}" ${c.picked_up ? 'checked' : ''} style="width:22px;height:22px"> Picked up</label>
           ${c.paid ? '' : `<button type="button" class="btn ghost no-print" data-cancel="${c.id}" style="flex:0 0 auto;color:var(--terraDk);border-color:var(--line2)">${S.armed === 'c' + c.id ? 'Tap again to cancel' : 'Cancel'}</button>`}
         </div>
-        <ul style="margin:10px 0 0;padding-left:20px">${(c.claim_items || []).map(ci => `<li>${esc(ci.items ? ci.items.title : 'Item')} ${ci.items ? '· ' + esc(ci.items.size || '') + ' · ' + money(ci.items.price) : ''}</li>`).join('')}</ul>
+        <ul style="margin:10px 0 0;padding-left:20px">${(c.claim_items || []).map(ci => `<li>${esc(ci.items ? ci.items.title : 'Item')} ${ci.items ? '· ' + esc(ci.items.size || '') + ' · ' + money(ci.items.price) : ''}${ci.items && ci.items.contributor_id ? ` <span class="pill">${esc(addedBy(ci.items.contributor_id) || 'helper')}’s</span>` : ''}</li>`).join('')}</ul>
       </div>`).join('')}
       ${gone.length ? `<details class="no-print" style="margin-top:18px"><summary class="muted" style="cursor:pointer">Cancelled claims (${gone.length})</summary>
         ${gone.map(c => `<div class="claim cancelled"><strong>${esc(c.buyer_first_name)}</strong> · ${esc(c.order_code)} · ${money(c.total)}
           <span class="small muted">· cancelled by ${c.cancelled_by === 'seller' ? 'you' : 'the buyer'}</span>
           <ul style="margin:6px 0 0;padding-left:20px">${(c.items_snapshot || []).map(i => `<li>${esc(i.title)} · ${money(i.price)}</li>`).join('')}</ul></div>`).join('')}</details>` : ''}`;
+  }
+
+  function contribHTML() {
+    const v = S.invite, host = (S.sale.plan || 'free') === 'host';
+    const counts = id => { const mine = S.items.filter(i => i.contributor_id === id); return `${mine.length} item${mine.length === 1 ? '' : 's'}${mine.some(i => i.status === 'pending') ? ` · ${mine.filter(i => i.status === 'pending').length} waiting` : ''}`; };
+    if (!v) return `<div class="note contribbox"><h2 style="font-size:24px;margin:0 0 6px">👪 Invite helpers</h2>
+      <p class="muted" style="margin:0 0 12px">Let family or friends add their own things to this sale. They open a link, type their first name, and snap photos with Salli. Nothing goes public until you approve it, and each helper only sees their own items.</p>
+      <button type="button" class="btn terra" id="makeInvite" style="flex:0 0 auto">Create a “Contribute items” link</button></div>`;
+    const url = location.origin + '/contribute/?t=' + v.token, msg = encodeURIComponent('Help with my yard sale! Add things you’d like to sell here: ' + url);
+    return `<div class="note contribbox">
+      <div class="row" style="align-items:center;gap:10px"><h2 style="flex:1 1 240px;font-size:24px;margin:0">👪 Helpers</h2>
+        <button type="button" class="btn ${v.open ? '' : 'ghost'}" id="toggleInvite" style="flex:0 0 auto">${v.open ? 'Collecting items: On' : 'Collecting items: Off'}</button></div>
+      <p class="muted" style="margin:6px 0 10px">${v.open ? 'Anyone with this link can add items, which wait for your OK. Each helper sees only their own.' : 'The link is switched off: helpers can see their items but can’t add new ones.'}${host ? ' Helpers must give an email, since this is a nonprofit-hosted sale.' : ' Email is optional for helpers.'}</p>
+      <p class="small" style="margin:0 0 8px;word-break:break-all"><a href="${esc(url)}" target="_blank" rel="noopener">${esc(url)}</a></p>
+      <div class="sharebtns">
+        <button type="button" class="btn ghost" data-share-copy="${esc(url)}">Copy link</button>
+        <a class="btn ghost" href="sms:?&body=${msg}">Text</a>
+        <a class="btn ghost" href="mailto:?subject=${encodeURIComponent('Help with my yard sale')}&body=${msg}">Email</a>
+        <button type="button" class="btn ghost" id="resetInvite" style="color:var(--terraDk)">${S.armed === 'reset' ? 'Tap again: old link stops working' : 'Make a new link'}</button>
+      </div>
+      <h3 style="font-size:18px;margin:16px 0 6px">Who’s helping (${(S.contribs || []).length})</h3>
+      ${(S.contribs || []).length ? `<ul style="margin:0;padding-left:20px">${S.contribs.map(c => `<li><strong>${esc(c.first_name)}</strong>${c.email ? ` · <a href="mailto:${esc(c.email)}">${esc(c.email)}</a>` : ''} · ${counts(c.id)}</li>`).join('')}</ul>` : '<p class="small muted" style="margin:0">No one yet. Share the link to get started!</p>'}
+    </div>`;
   }
 
   function saleFormHTML(sale) {
@@ -623,6 +668,16 @@ ${editing ? `        <div class="salli-box">
     if (ed && ed.tagName === 'BUTTON') { S.editItem = ed.dataset.edit; S.adding = false; S.up = {}; say(''); render(); const fm = document.getElementById('itemForm'); if (fm) fm.scrollIntoView({ block: 'start', behavior: 'smooth' }); return; }
     if (t.id === 'cancelEdit') { S.editItem = null; S.up = {}; return render(); }
     if (t.id === 'salliBtn') return askSalli();
+    const ap = t.closest('[data-approve]');
+    if (ap) { const { error } = await sb.from('items').update({ status: 'available' }).eq('id', ap.dataset.approve); say(error ? '' : 'Approved. It’s now in your sale.', error ? error.message : ''); await loadSaleDetail(); return render(); }
+    if (t.id === 'approveAll') { const { error } = await sb.from('items').update({ status: 'available' }).eq('sale_id', S.sale.id).eq('status', 'pending'); say(error ? '' : 'All approved. They’re now in your sale.', error ? error.message : ''); await loadSaleDetail(); return render(); }
+    if (t.id === 'makeInvite') { const { error } = await sb.from('sale_invites').insert({ sale_id: S.sale.id }); say(error ? '' : 'Your link is ready. Share it with your helpers!', error ? error.message : ''); await loadSaleDetail(); return render(); }
+    if (t.id === 'toggleInvite') { await sb.from('sale_invites').update({ open: !S.invite.open }).eq('sale_id', S.sale.id); await loadSaleDetail(); return render(); }
+    if (t.id === 'resetInvite') {
+      if (S.armed !== 'reset') { S.armed = 'reset'; return render(); }
+      S.armed = null; const { error } = await sb.from('sale_invites').update({ token: crypto.randomUUID() }).eq('sale_id', S.sale.id);
+      say(error ? '' : 'New link made. The old one no longer works. Helpers keep the items they already added.', error ? error.message : ''); await loadSaleDetail(); return render();
+    }
     if (t.id === 'shareBtn') { S.shareOpen = S.shareOpen ? false : 'again'; render(); const sb2 = document.getElementById('shareBox'); if (sb2) sb2.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
     if (t.id === 'shareClose') { S.shareOpen = false; return render(); }
     if (t.id === 'newSale') { S.editing = 'new'; say(''); return renderSaleForm(null); }

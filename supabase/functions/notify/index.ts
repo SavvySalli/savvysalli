@@ -4,6 +4,7 @@
 //   sale_live    → heads-up to the cause contact
 //   sale_closed  → after-sale summary to the cause contact and the seller
 //   cancel       → tells the seller (and buyer) that a claim was cancelled
+//   contributor  → tells the seller someone joined; sends the helper a come-back link
 // Each email is sent at most once (tracked with *_notified_at columns).
 import "jsr:@supabase/functions-js/edge-runtime.d.ts";
 import { createClient } from "npm:@supabase/supabase-js@2";
@@ -281,6 +282,40 @@ async function onCancel(id: string) {
   return "sent";
 }
 
+// ---------- someone joined as a contributor ----------
+async function onContributor(id: string) {
+  const { data: c } = await db.from("contributors").select("id,sale_id,first_name,email,return_key").eq("id", id).maybeSingle();
+  if (!c) return "no contributor";
+  const sale = await loadSale(c.sale_id);
+  const { data: inv } = await db.from("sale_invites").select("token").eq("sale_id", c.sale_id).maybeSingle();
+  const seller = await sellerEmail(sale.seller_id);
+  if (seller) {
+    await send({
+      to: seller,
+      subject: `${c.first_name} is helping with ${sale.title}`,
+      html: layout(`${esc(c.first_name)} joined your sale 🎉`, `
+        <p style="font-size:15px;margin:0 0 12px"><strong>${esc(c.first_name)}</strong>${c.email ? ` (${esc(c.email)})` : ""} opened your “Contribute items” link
+          for <strong>${esc(sale.title)}</strong>.</p>
+        <p style="font-size:15px;margin:0 0 12px">Anything they add waits in <strong>Waiting for your OK</strong> on your Items tab. Nothing goes public until you approve it.</p>
+        <p style="font-size:15px;margin:0"><a href="${SITE}/seller" style="color:#7d9a7e">Open your dashboard</a></p>`),
+    });
+  }
+  if (c.email && inv) {
+    const back = `${SITE}/contribute/?t=${inv.token}&c=${c.id}&k=${c.return_key}`;
+    await send({
+      to: c.email,
+      subject: `Thanks for helping with ${sale.title}!`,
+      html: layout(`Thanks for helping, ${esc(c.first_name)}!`, `
+        <p style="font-size:15px;margin:0 0 12px">You’re adding items to <strong>${esc(sale.title)}</strong>${sale.causes?.name ? `, which supports <strong>${esc(sale.causes.name)}</strong>` : ""}.
+          The seller checks everything before it goes up for sale.</p>
+        <p style="font-size:15px;margin:0 0 16px">Use this button any time to add more or see your items, on any phone or computer:</p>
+        <p style="margin:0 0 16px"><a href="${back}" style="display:inline-block;background:#4E6229;color:#FFF9EC;text-decoration:none;font-weight:bold;padding:12px 22px;border-radius:999px">Add or see my items</a></p>
+        <p style="font-size:13px;color:#8a8478;margin:0">This link is just for you, so please don’t share it.</p>`),
+    });
+  }
+  return "sent";
+}
+
 Deno.serve(async (req) => {
   if (req.method !== "POST") return new Response("ok");
   try {
@@ -290,6 +325,7 @@ Deno.serve(async (req) => {
       : type === "sale_live" ? await onSaleLive(id)
       : type === "sale_closed" ? await onSaleClosed(id)
       : type === "cancel" ? await onCancel(id)
+      : type === "contributor" ? await onContributor(id)
       : "unknown type";
     console.log(type, id, result);
     return Response.json({ result });

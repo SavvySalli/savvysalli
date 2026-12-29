@@ -121,3 +121,8 @@ footer.foot a{color:var(--mustard)}
 .sharebtns .btn{flex:0 0 auto}
 .btn.fb{background:#1877F2;border-color:#1877F2;color:#fff}
 .btn.fb:hover{background:#0f63d0;color:#fff}
+/* Contributor page */
+.contribhead{display:flex;flex-wrap:wrap;gap:14px;align-items:center;margin-bottom:16px;padding:18px}
+.pendingbox{background:#FFF4D6;border:2px solid var(--mustard);border-radius:18px;padding:14px 16px;margin:0 0 16px}
+.irow.pending{background:var(--paper)}
+.contribbox{max-width:720px;padding:22px;margin-top:16px}

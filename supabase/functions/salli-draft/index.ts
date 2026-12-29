@@ -92,8 +92,10 @@ Deno.serve(async (req) => {
 
     if (!KEY) return reply({ error: "not_configured", message: "Salli's drafting isn't switched on yet." }, 503);
 
-    const { data: ok } = await admin.rpc("bump_ai_usage", { p_user: user.id, p_limit: DAILY_LIMIT });
-    if (ok === false) return reply({ error: "limit", message: `Salli has drafted ${DAILY_LIMIT} items for you today. She'll be back tomorrow!` }, 429);
+    // guest helpers (contributors) get a smaller daily allowance than sellers
+    const limit = user.is_anonymous ? Math.min(DAILY_LIMIT, 40) : DAILY_LIMIT;
+    const { data: ok } = await admin.rpc("bump_ai_usage", { p_user: user.id, p_limit: limit });
+    if (ok === false) return reply({ error: "limit", message: `Salli has drafted ${limit} items for you today. She'll be back tomorrow!` }, 429);
 
     const content: unknown[] = [{ type: "text", text: "Item photo:" }, await imageBlock(photo_path)];
     if (tag_path) content.push({ type: "text", text: "Tag photo:" }, await imageBlock(tag_path));

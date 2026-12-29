@@ -22,6 +22,24 @@
 
   window.SS = { esc, money, fmtDate, monthOf, dayOf, todayISO, photoUrl, MON };
 
+  // Shrink a photo and strip hidden data (like GPS location) before upload
+  SS.preparePhoto = async file => {
+    let img;
+    try { img = await createImageBitmap(file, { imageOrientation: 'from-image' }); }
+    catch (_) {
+      try { img = await createImageBitmap(file); }
+      catch (_) { throw new Error('That photo format can’t be opened here. Please use a JPG or PNG. (On iPhone: Settings → Camera → Formats → Most Compatible.)'); }
+    }
+    const max = 1600, k = Math.min(1, max / Math.max(img.width, img.height));
+    const cv = document.createElement('canvas');
+    cv.width = Math.round(img.width * k); cv.height = Math.round(img.height * k);
+    const g = cv.getContext('2d'); g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height); g.drawImage(img, 0, 0, cv.width, cv.height);
+    if (img.close) img.close();
+    const blob = await new Promise(r => cv.toBlob(r, 'image/jpeg', 0.85));
+    if (!blob) throw new Error('Could not prepare that photo. Please try another.');
+    return blob;
+  };
+
   // ---------- Sharing ----------
   // The sale's own share page (with its photo card) once it's been made, else the regular sale link
   SS.shareLink = async slug => {
