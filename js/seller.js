@@ -102,7 +102,8 @@
     const active = S.claims.filter(c => c.status !== 'cancelled');
     const paid = active.filter(c => c.paid).reduce((t, c) => t + Number(c.total), 0) * sale.give_pct / 100;
     const cashHeld = active.filter(c => c.paid && c.pay_method === 'cash').reduce((t, c) => t + Number(c.total), 0) * sale.give_pct / 100;
-    const tab = (k, l) => `<button type="button" class="chip" data-tab="${k}" aria-pressed="${S.tab === k}" style="flex:0 0 auto">${l}</button>`;
+    const waitingN = S.items.filter(i => i.status === 'pending').length;
+    const tab = (k, l, n, extra = '') => `<button type="button" class="tabbtn" role="tab" id="tab-${k}" data-tab="${k}" aria-selected="${S.tab === k}" aria-controls="tabBody">${l}${n !== undefined ? ` <span class="tabn">${n}</span>` : ''}${extra}</button>`;
 
     main.innerHTML = `
       ${S.sales.length > 1 ? `<div class="field no-print" style="max-width:420px"><label for="pick">Your sales</label><select id="pick">${S.sales.map(s => `<option value="${s.id}" ${s.id === sale.id ? 'selected' : ''}>${esc(s.title)} · ${fmtDate(s.pickup_date)}</option>`).join('')}</select></div>` : ''}
@@ -114,6 +115,7 @@
         </div>
         <div class="row no-print" style="flex:0 1 auto;gap:10px;flex-wrap:wrap">
           <span class="btn" style="flex:0 0 auto;cursor:default;background:${sale.status === 'live' ? 'var(--sage)' : 'var(--terraDk)'};border-color:transparent">${(STATUS[sale.status] || [sale.status])[0]}</span>
+          <button type="button" class="btn ${S.tab === 'settings' ? '' : 'ghost'}" data-tab="settings" style="flex:0 0 auto" aria-pressed="${S.tab === 'settings'}">⚙️ Sale settings</button>
           <a class="btn ghost" style="flex:0 0 auto" href="/sale/?s=${encodeURIComponent(sale.slug)}" target="_blank" rel="noopener">View sale page</a>
           ${['live', 'paused'].includes(sale.status) ? `<button type="button" class="btn ghost" id="shareBtn" style="flex:0 0 auto">📣 Share</button>` : ''}
           <button type="button" class="btn ghost" id="newSale" style="flex:0 0 auto">+ New sale</button>
@@ -134,8 +136,13 @@
         <div><span class="small muted">Orders</span><b>${active.length}</b>${cashHeld > 0 ? `<span class="small">${money(cashHeld)} cash to pass along to ${esc(cause ? cause.name : 'the cause')}</span>` : ''}</div>
         <div style="background:var(--sage);color:var(--paper);border-color:var(--sage)"><span class="small" style="color:var(--mustard)">Pledged to the cause</span><b>${money(raised)}</b><span class="small">${money(paid)} from paid orders</span></div>
       </div>
-      <div class="tabs no-print" role="tablist">${tab('items', 'Items')}${tab('claims', 'Claims & pickup')}${tab('settings', 'Sale settings')}</div>
-      <div id="tabBody">${S.tab === 'items' ? itemsTab() : S.tab === 'claims' ? claimsTab() : saleFormHTML(sale) + contribHTML()}</div>`;
+      ${S.tab === 'settings' ? `<section class="settingsbox" aria-labelledby="setH">
+          <div class="row no-print" style="align-items:center;gap:10px;margin-bottom:6px">
+            <h2 id="setH" style="flex:1 1 240px;font-size:26px;margin:0">⚙️ Sale settings</h2>
+            <button type="button" class="btn ghost" data-tab="items" style="flex:0 0 auto">← Back to items</button></div>
+          <div id="tabBody">${saleFormHTML(sale) + contribHTML()}</div></section>`
+        : `<div class="tabbar no-print" role="tablist" aria-label="Sale sections">${tab('items', 'Items', S.items.filter(i => i.status !== 'pending').length, waitingN ? ` <span class="tabn wait">${waitingN} waiting</span>` : '')}${tab('claims', 'Claims & pickup', active.length)}</div>
+      <div id="tabBody" class="tabpanel" role="tabpanel" aria-labelledby="tab-${S.tab}">${S.tab === 'claims' ? claimsTab() : itemsTab()}</div>`}`;
     if (S.tab === 'settings') wireGive();
     afterRender();
   }

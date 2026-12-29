@@ -126,3 +126,15 @@ footer.foot a{color:var(--mustard)}
 .pendingbox{background:#FFF4D6;border:2px solid var(--mustard);border-radius:18px;padding:14px 16px;margin:0 0 16px}
 .irow.pending{background:var(--paper)}
 .contribbox{max-width:720px;padding:22px;margin-top:16px}
+/* Dashboard tabs (folder style) */
+.tabbar{display:flex;gap:6px;align-items:flex-end;margin-top:22px;border-bottom:2px solid var(--line2);flex-wrap:wrap}
+.tabbtn{flex:0 0 auto;font:800 17px/1.2 Nunito,sans-serif;color:var(--soft);background:var(--line);border:2px solid var(--line2);border-bottom:0;border-radius:16px 16px 0 0;padding:11px 20px;margin-bottom:-2px;cursor:pointer}
+.tabbtn:hover{color:var(--ink);background:#efe4cc}
+.tabbtn[aria-selected="true"]{color:var(--ink);background:var(--paper);border-color:var(--line2);padding-bottom:13px;position:relative;z-index:1}
+.tabbtn:focus-visible{outline:3px solid var(--sage);outline-offset:2px}
+.tabn{display:inline-block;min-width:22px;padding:1px 7px;border-radius:99px;background:var(--cream);font-size:13px;text-align:center}
+.tabbtn[aria-selected="true"] .tabn{background:var(--sage);color:#fff}
+.tabn.wait{background:var(--mustard)!important;color:var(--mustardInk,#5a4310)!important}
+.tabpanel{background:var(--paper);border:2px solid var(--line2);border-top:0;border-radius:0 0 18px 18px;padding:18px}
+.settingsbox{margin-top:20px;background:var(--paper);border:2px solid var(--line2);border-radius:18px;padding:18px}
+@media (max-width:520px){.tabbtn{padding:10px 14px;font-size:15px}.tabpanel,.settingsbox{padding:12px}}
